@@ -9,10 +9,10 @@ interface AuthHeadingProps {
 
 export function AuthHeading({ title, text, icon: Icon }: AuthHeadingProps) {
   return (
-    <div className="mb-7 max-lg:text-center">
+    <div className="mb-7">
       <title>{`${title} · Felkings Super Admin`}</title>
       {Icon && (
-        <span className="mb-5 grid size-11 max-lg:mx-auto place-items-center rounded-xl bg-primary text-primary-foreground">
+        <span className="mb-5 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
           <Icon aria-hidden className="size-5" />
         </span>
       )}
