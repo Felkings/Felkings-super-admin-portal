@@ -92,6 +92,14 @@ export function RouteMap({ className }: { className?: string }) {
         <pattern id="map-dots" width={11} height={11} patternUnits="userSpaceOnUse">
           <circle cx={5.5} cy={5.5} r={1.3} fill="#ffffff" fillOpacity={0.17} />
         </pattern>
+        {/* The south-west fades out, where the headline sits. */}
+        <radialGradient id="map-fade" gradientUnits="userSpaceOnUse" cx={80} cy={715} r={250}>
+          <stop offset="0.5" stopColor="#ffffff" stopOpacity={0} />
+          <stop offset="1" stopColor="#ffffff" />
+        </radialGradient>
+        <mask id="map-mask" maskUnits="userSpaceOnUse" x={80} y={15} width={480} height={700}>
+          <rect x={80} y={15} width={480} height={700} fill="url(#map-fade)" />
+        </mask>
         <linearGradient id="bus-tail">
           <stop offset="0" stopColor="#ff6b00" stopOpacity={0} />
           <stop offset="1" stopColor="#ff6b00" />
@@ -99,6 +107,7 @@ export function RouteMap({ className }: { className?: string }) {
       </defs>
       <polygon
         points={country}
+        mask="url(#map-mask)"
         fill="url(#map-dots)"
         stroke="#ffffff"
         strokeOpacity={0.14}
