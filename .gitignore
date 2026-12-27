@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+.env
+.env.*
+!.env.example
+*.local
+.tanstack
+coverage
+test-results
+playwright-report
+.worktrees
+# The client's documents stay private.
+docs
