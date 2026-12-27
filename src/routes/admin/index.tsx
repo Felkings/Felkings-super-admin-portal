@@ -51,7 +51,15 @@ function HomePage() {
 
   return (
     <Page
-      title={`${greeting()}, ${user?.name.split(" ")[0] ?? ""}`}
+      title="Home"
+      heading={
+        <>
+          {greeting()},{" "}
+          <em className="ml-[0.08em] font-accent font-normal text-[1.1em] tracking-[-0.035em]">
+            {user?.name.split(" ")[0]}
+          </em>
+        </>
+      }
       description={`Here's how all companies did from ${formatDate(period.from)} to ${formatDate(period.to)}.`}
       actions={
         <PeriodPicker

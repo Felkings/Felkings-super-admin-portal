@@ -17,7 +17,7 @@ function AuthLayout() {
         {/* Two rows on phones, where the first fills the width. Three on computers, beside the map. */}
         <p className="relative mt-8 whitespace-nowrap font-[550] text-[min(2.25rem,(100vw-3rem)/14.4)] leading-[1.05] tracking-[-0.055em] lg:mt-auto lg:text-4xl lg:leading-[1.05] xl:text-[3.25rem] xl:leading-[1.05]">
           Every company, <span className="lg:block">trip and payment</span>
-          <em className="block font-auth-accent font-normal text-[1.08em] text-neutral-300 tracking-[-0.045em]">
+          <em className="block font-accent font-normal text-[1.08em] text-neutral-300 tracking-[-0.045em]">
             in one place.
           </em>
         </p>
