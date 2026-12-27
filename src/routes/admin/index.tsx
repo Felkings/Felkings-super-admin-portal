@@ -6,6 +6,7 @@ import { type CSSProperties, lazy, Suspense, useState } from "react";
 import { type Dashboard, dashboardQuery } from "@/api/dashboard";
 import { can, useSession } from "@/auth";
 import { errorText } from "@/components/forms/form-error";
+import { Accent } from "@/components/layout/accent";
 import { Page } from "@/components/layout/page";
 import { DataTable } from "@/components/lists/data-table";
 import { Button } from "@/components/ui/button";
@@ -54,10 +55,7 @@ function HomePage() {
       title="Home"
       heading={
         <>
-          {greeting()},{" "}
-          <em className="ml-[0.08em] font-accent font-normal text-[1.1em] tracking-[-0.035em]">
-            {user?.name.split(" ")[0]}
-          </em>
+          {greeting()}, <Accent>{user?.name.split(" ")[0]}</Accent>
         </>
       }
       description={`Here's how all companies did from ${formatDate(period.from)} to ${formatDate(period.to)}.`}
