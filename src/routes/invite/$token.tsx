@@ -11,6 +11,7 @@ import { FileField } from "@/components/forms/file-field";
 import { errorText, FormError } from "@/components/forms/form-error";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { TextField } from "@/components/forms/text-field";
+import { Accent } from "@/components/layout/accent";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { phoneField, requiredText } from "@/features/companies/fields";
@@ -51,7 +52,14 @@ function InvitePage() {
       </header>
       <main className="mx-auto max-w-2xl px-4 py-10">
         {submit.isSuccess ? (
-          <Notice icon={<CircleCheck className="size-8 text-primary-text" />} title="Details sent">
+          <Notice
+            icon={<CircleCheck className="size-8 text-primary-text" />}
+            title={
+              <>
+                Details <Accent>sent</Accent>
+              </>
+            }
+          >
             We'll review them and email {invite.data?.ownerEmail}. Once approved, you'll get a link
             to set your password.
           </Notice>
@@ -94,13 +102,13 @@ function Notice({
   children,
 }: {
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="grid justify-items-center surface rounded-2xl px-6 py-16 text-center shadow-xs">
       {icon}
-      <h1 className="mt-4 font-semibold text-2xl tracking-tight">{title}</h1>
+      <h1 className="portal-title mt-4">{title}</h1>
       <p className="mt-2 max-w-md text-muted-foreground">{children}</p>
     </div>
   );
@@ -142,7 +150,9 @@ function DetailsForm({ invite, token, busy, error, onSubmit }: DetailsFormProps)
 
   return (
     <>
-      <h1 className="font-semibold text-3xl tracking-tight">Welcome, {invite.name}</h1>
+      <h1 className="portal-title">
+        Welcome, <Accent>{invite.name}</Accent>
+      </h1>
       <p className="mt-2 mb-8 text-muted-foreground">
         {invite.ownerName}, send us your company's details to start selling tickets on Felkings.
       </p>

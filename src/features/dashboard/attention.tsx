@@ -5,6 +5,7 @@ import { payoutsQuery } from "@/api/finance";
 import { busesQuery } from "@/api/fleet";
 import { tripsQuery } from "@/api/trips";
 import { can, type User } from "@/auth";
+import { Accent } from "@/components/layout/accent";
 import { usePendingCompanies } from "@/components/layout/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { today } from "@/lib/dates";
@@ -60,12 +61,16 @@ export function Attention({ user }: { user: User | null }) {
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
         </output>
+      ) : tasks.length === 0 && (trips.error || buses.error || payouts.error) ? (
+        <p className="px-4 pt-1 pb-4 text-muted-foreground">
+          Some of this couldn't be checked. Reload to try again.
+        </p>
       ) : tasks.length === 0 ? (
-        <p className="flex items-center gap-3 px-4 pt-1 pb-4 text-muted-foreground">
-          <CircleCheck aria-hidden className="size-5 shrink-0 text-primary-text" />
-          {trips.error || buses.error || payouts.error
-            ? "Some of this couldn't be checked. Reload to try again."
-            : "You're all caught up."}
+        <p className="flex items-center gap-3 px-4 pt-1 pb-5 font-semibold text-2xl tracking-[-0.035em]">
+          <CircleCheck aria-hidden className="size-6 shrink-0 text-primary-text" />
+          <span>
+            You're all <Accent>caught up.</Accent>
+          </span>
         </p>
       ) : (
         <ul className="grid gap-1 sm:grid-cols-2 lg:flex lg:gap-2">
