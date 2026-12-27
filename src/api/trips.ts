@@ -1,0 +1,70 @@
+// docs/portal-api.md, sections 9 and 14.
+import { z } from "zod";
+import { money } from "./client";
+import { named, oneQuery, pagedQuery } from "./paged";
+
+const status = z.enum(["scheduled", "in_progress", "completed", "cancelled"]);
+export type TripStatus = z.infer<typeof status>;
+const time = z.iso.datetime({ offset: true });
+
+const trip = z.object({
+  id: z.string(),
+  company: named,
+  route: z.object({ id: z.string(), origin: z.string(), destination: z.string() }),
+  /** After a delay these are the new times. The timetable is inside `delay`. */
+  departsAt: time,
+  arrivesAt: time,
+  status,
+  bus: z.object({ id: z.string(), registrationNumber: z.string(), busType: z.string() }).nullish(),
+  driver: named.extend({ phone: z.string() }).nullish(),
+  staff: z.array(named),
+  fare: money,
+  capacity: z.int(),
+  sold: z.int(),
+  held: z.int(),
+  blocked: z.int(),
+  boarded: z.int(),
+  openReports: z.int(),
+  delay: z
+    .object({
+      minutes: z.int(),
+      reason: z.string().nullish(),
+      leaving: z.boolean(),
+      departsAt: time,
+      arrivesAt: time,
+    })
+    .nullish(),
+  startedAt: time.nullish(),
+  endedAt: time.nullish(),
+  position: z.object({ latitude: z.number(), longitude: z.number(), updatedAt: time }).nullish(),
+});
+export type Trip = z.infer<typeof trip>;
+
+const report = z.object({
+  id: z.string(),
+  kind: z.enum(["delay", "breakdown", "incident"]),
+  canContinue: z.boolean().optional(),
+  note: z.string().nullish(),
+  reportedBy: named,
+  createdAt: time,
+  status: z.enum(["open", "closed"]),
+});
+// The contract says a trip has its driver reports, but not under which name.
+const tripDetails = trip.extend({ reports: z.array(report).default([]) });
+export type TripDetails = z.infer<typeof tripDetails>;
+
+export interface TripFilters {
+  companyId?: string;
+  from?: string;
+  to?: string;
+  status?: TripStatus;
+  needsAttention?: true;
+  /** 25 unless given, 100 at most. */
+  limit?: number;
+  cursor?: string;
+}
+
+export const tripsQuery = (filters: TripFilters) =>
+  pagedQuery("trips", "/admin/trips", trip, filters);
+
+export const tripQuery = (id: string) => oneQuery("trips", "/admin/trips", tripDetails, id);

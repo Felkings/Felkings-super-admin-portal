@@ -1,0 +1,210 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter/standard.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Colours match the mobile app: ../felkings/src/theme/tokens.ts */
+:root {
+  color-scheme: light;
+  --radius: 0.75rem;
+
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+
+  /* Orange always carries black text: white on it is only 2.86 to 1. */
+  --primary: #ff6b00;
+  --primary-foreground: #0a0a0a;
+  /* Orange words and links on light surfaces. */
+  --primary-text: #af4100;
+
+  --secondary: #efefef;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f5f5f5;
+  /* Cards have no outline: this fill sets them apart, and what is muted inside goes a step darker. */
+  --surface: #f6f6f6;
+  --surface-muted: #e9e9e9;
+  --surface-border: #e3e3e3;
+  --muted-foreground: #525252;
+  --accent: #f2f2f2;
+  --accent-foreground: #0a0a0a;
+  --destructive: #dc2626;
+  --border: #ebebeb;
+  --input: #d4d4d4;
+  --ring: #d85400;
+
+  /* The sidebar is black in both themes. */
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #ffffff;
+  --sidebar-muted: #a3a3a3;
+  --sidebar-accent: #1c1c1c;
+  --sidebar-border: #262626;
+  --sidebar-primary: #ff6b00;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #131313;
+  --foreground: #fafafa;
+  --card: #181818;
+  --card-foreground: #fafafa;
+  --popover: #1c1c1c;
+  --popover-foreground: #fafafa;
+  --primary: #ff914d;
+  --primary-foreground: #0a0a0a;
+  --primary-text: #ff914d;
+  --secondary: #242424;
+  --secondary-foreground: #fafafa;
+  --muted: #1f1f1f;
+  --surface: #1c1c1c;
+  --surface-muted: #2a2a2a;
+  --surface-border: #2e2e2e;
+  --muted-foreground: #a3a3a3;
+  --accent: #242424;
+  --accent-foreground: #fafafa;
+  --destructive: #f87171;
+  --border: #262626;
+  --input: #404040;
+  --ring: #ff914d;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Login pages only: Geist has no cedi sign, so never use it where money is shown. */
+  --font-auth: "Geist Variable", var(--font-sans);
+  --font-auth-accent: Georgia, "Times New Roman", serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-primary: var(--sidebar-primary);
+}
+
+@utility surface {
+  background: var(--surface);
+  --muted: var(--surface-muted);
+  --border: var(--surface-border);
+
+  & [data-slot="input"] {
+    background: var(--card);
+  }
+}
+
+/* Bars grow from the left when they appear. */
+@utility grow-bar {
+  transform-origin: left;
+  animation: grow-bar 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes grow-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Sections settle in on opening. Delay later ones with animation-delay. */
+@utility rise {
+  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@utility portal-title {
+  font-size: clamp(1.75rem, 1.4rem + 1.1vw, 2.375rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+    font-optical-sizing: auto;
+  }
+
+  table,
+  .recharts-wrapper {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: must win over every component. */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over every component. */
+    animation-delay: 0s !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must win over every component. */
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Login pages: a low, warm glow behind the map. */
+/* Even steps and fine grain keep the glow free of visible rings. */
+.auth-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    url("/grain.svg"),
+    radial-gradient(
+      42rem 36rem at 36% 55%,
+      rgb(255 107 0 / 0.13),
+      rgb(255 107 0 / 0.09) 25%,
+      rgb(255 107 0 / 0.045) 50%,
+      rgb(255 107 0 / 0.013) 75%,
+      transparent
+    );
+}
+
+.draw-route {
+  stroke-dasharray: 100;
+  animation: draw-route 900ms ease-out backwards;
+}
+
+@keyframes draw-route {
+  from {
+    stroke-dashoffset: 100;
+  }
+}

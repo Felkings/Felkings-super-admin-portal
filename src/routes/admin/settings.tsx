@@ -1,0 +1,94 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { settingsQuery } from "@/api/settings";
+import { Page } from "@/components/layout/page";
+import { RecordPage } from "@/components/layout/record-page";
+import { Button } from "@/components/ui/button";
+import {
+  PayoutDayDialog,
+  PolicyDialog,
+  RefundDialog,
+  refundApprovals,
+  SeatHoldDialog,
+  SupportDialog,
+} from "@/features/settings/dialogs";
+import { dayNames, ruleSentences } from "@/features/settings/rules";
+import { formatPhone } from "@/lib/phone";
+
+export const Route = createFileRoute("/admin/settings")({ component: SettingsPage });
+
+const dialogs = {
+  hold: SeatHoldDialog,
+  policy: PolicyDialog,
+  refunds: RefundDialog,
+  payout: PayoutDayDialog,
+  support: SupportDialog,
+};
+
+function SettingsPage() {
+  const [open, setOpen] = useState<keyof typeof dialogs>();
+  const Dialog = open && dialogs[open];
+  return (
+    <RecordPage title="General settings" query={useQuery(settingsQuery)}>
+      {(settings) => {
+        const { cancellation, reschedule } = settings.defaultPolicy;
+        const { support } = settings;
+        return (
+          <Page title="General settings" description="How the app works for everyone.">
+            <ul className="divide-y overflow-hidden surface rounded-2xl">
+              <Setting title="Keeping seats during payment" onChange={() => setOpen("hold")}>
+                {settings.seatHoldMinutes} minutes
+              </Setting>
+              <Setting title="Cancelling and changing trips" onChange={() => setOpen("policy")}>
+                {ruleSentences(cancellation).map((sentence) => (
+                  <span key={sentence} className="block">
+                    {sentence}
+                  </span>
+                ))}
+                <span className="block">
+                  {reschedule.allowed
+                    ? `Can move to another trip ${reschedule.maxTimes === 1 ? "once" : `${reschedule.maxTimes} times`}, at least ${reschedule.hoursBefore} hours before`
+                    : "Can't move to another trip"}
+                </span>
+              </Setting>
+              <Setting title="Who approves refunds" onChange={() => setOpen("refunds")}>
+                {refundApprovals[settings.refundApproval].label}.{" "}
+                {refundApprovals[settings.refundApproval].text}
+              </Setting>
+              <Setting title="When companies are paid" onChange={() => setOpen("payout")}>
+                Every {dayNames[settings.payoutSchedule.day]}
+              </Setting>
+              <Setting title="How customers reach us" onChange={() => setOpen("support")}>
+                <span className="block">Phone: {formatPhone(support.phone)}</span>
+                <span className="block">WhatsApp: {formatPhone(support.whatsapp)}</span>
+                <span className="block">Email: {support.email}</span>
+              </Setting>
+            </ul>
+            {Dialog && <Dialog settings={settings} onClose={() => setOpen(undefined)} />}
+          </Page>
+        );
+      }}
+    </RecordPage>
+  );
+}
+
+interface SettingProps {
+  title: string;
+  onChange: () => void;
+  children: ReactNode;
+}
+
+function Setting({ title, onChange, children }: SettingProps) {
+  return (
+    <li className="flex items-start justify-between gap-6 p-5">
+      <div className="min-w-0">
+        <h2 className="font-semibold">{title}</h2>
+        <div className="mt-1.5 leading-relaxed text-muted-foreground">{children}</div>
+      </div>
+      <Button variant="outline" size="sm" aria-label={`Change: ${title}`} onClick={onChange}>
+        Change
+      </Button>
+    </li>
+  );
+}

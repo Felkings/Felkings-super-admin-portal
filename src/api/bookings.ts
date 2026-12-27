@@ -1,0 +1,114 @@
+// docs/portal-api.md, sections 10 and 14.
+import { queryOptions } from "@tanstack/react-query";
+import { z } from "zod";
+import { authenticated, session } from "@/auth";
+import { type Money, money } from "./client";
+import { named, oneQuery, pagedQuery, pageOf } from "./paged";
+
+const status = z.enum(["confirmed", "completed", "missed", "cancelled"]);
+export type BookingStatus = z.infer<typeof status>;
+const refundStatus = z.enum(["none", "requested", "processing", "refunded", "rejected"]);
+export type RefundStatus = z.infer<typeof refundStatus>;
+const time = z.iso.datetime({ offset: true });
+
+const booking = z.object({
+  id: z.string(),
+  reference: z.string(),
+  company: named,
+  customer: z.object({ id: z.string().optional(), name: z.string(), phone: z.string() }),
+  trip: z.object({
+    id: z.string(),
+    route: z.object({ origin: z.string(), destination: z.string() }),
+    departsAt: time,
+  }),
+  passengers: z.array(
+    z.object({
+      name: z.string(),
+      phone: z.string(),
+      seatId: z.string().nullish(),
+      boarded: z.boolean(),
+    }),
+  ),
+  status,
+  refundStatus,
+  /** Left out for support agents until the client decides (docs/PLAN.md, gap 12). */
+  total: money.optional(),
+});
+export type Booking = z.infer<typeof booking>;
+
+const bookingDetails = booking.extend({
+  boardingPoint: z.string(),
+  commission: money.optional(),
+  paymentMethod: z.string(),
+  paidAt: time.nullish(),
+  otherLegId: z.string().nullish(),
+  history: z.array(z.object({ at: time, event: z.string(), by: z.string() })),
+  // The contract names these three without giving their shape.
+  payment: z.object({ reference: z.string() }).nullish(),
+  refunds: z
+    .array(
+      z.object({
+        id: z.string(),
+        amount: money.optional(),
+        status: refundStatus,
+        createdAt: time,
+      }),
+    )
+    .default([]),
+  messages: z.array(z.object({ at: time, channel: z.string(), text: z.string() })).default([]),
+});
+export type BookingDetails = z.infer<typeof bookingDetails>;
+
+export interface BookingFilters {
+  search?: string;
+  companyId?: string;
+  tripId?: string;
+  from?: string;
+  to?: string;
+  status?: BookingStatus;
+  cursor?: string;
+}
+
+export const bookingsQuery = (filters: BookingFilters) =>
+  pagedQuery("bookings", "/admin/bookings", booking, filters);
+
+export const bookingQuery = (id: string) =>
+  oneQuery("bookings", "/admin/bookings", bookingDetails, id);
+
+export const recentBookingsQuery = queryOptions({
+  queryKey: ["bookings", "recent"],
+  queryFn: async ({ signal }) => {
+    const { items } = await authenticated("/admin/bookings?limit=5", pageOf(booking), { signal });
+    return session.getUser()?.role === "super_admin"
+      ? items
+      : items.map(({ total: _, ...rest }) => rest);
+  },
+});
+
+export interface Cancellation {
+  reason: string;
+  /** Support agents: policy or full only. */
+  refund: "policy" | "full" | "custom" | "none";
+  refundAmount?: Money;
+}
+
+export type Override = { reason: string } & (
+  | { action: "move_trip"; tripId: string }
+  | { action: "mark_completed" }
+  | { action: "edit_passenger"; passenger: { name: string; phone: string } }
+);
+
+// Send the same key again when retrying the same request, so it can't happen twice.
+export const cancelBooking = (id: string, body: Cancellation, idempotencyKey: string) =>
+  authenticated(`/admin/bookings/${id}/cancel`, bookingDetails, {
+    method: "POST",
+    body,
+    idempotencyKey,
+  });
+
+export const overrideBooking = (id: string, body: Override, idempotencyKey: string) =>
+  authenticated(`/admin/bookings/${id}/override`, bookingDetails, {
+    method: "POST",
+    body,
+    idempotencyKey,
+  });
