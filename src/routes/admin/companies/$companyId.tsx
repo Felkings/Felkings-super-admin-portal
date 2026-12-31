@@ -83,7 +83,7 @@ function CompanyDetails({ company }: { company: Company }) {
       )}
       {canEdit && (company.status === "invited" || company.status === "rejected") && (
         <p className="mb-4 surface rounded-2xl px-5 py-4 text-muted-foreground">
-          Waiting for {company.owner.name} to send the company's details.
+          Waiting for {company.owner?.name ?? "the owner"} to send the company's details.
           {inviteToken && (
             <>
               {" "}
@@ -141,7 +141,9 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 const count = new Intl.NumberFormat("en-GH");
 
 function Overview({ company, canEdit }: { company: Company; canEdit: boolean }) {
-  const { counts, owner, commission } = company;
+  const { counts, owner } = company;
+  // The server may send the rate to support agents too. They don't see money.
+  const commission = can(useSession(), "commission") ? company.commission : undefined;
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[1fr_20rem]">
       <div className="grid min-w-0 gap-4">
@@ -160,27 +162,31 @@ function Overview({ company, canEdit }: { company: Company; canEdit: boolean }) 
         </Card>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-        <Card title="Activity">
-          <dl className="divide-y">
-            {[
-              ["Buses", counts.buses],
-              ["Drivers and staff", counts.crew],
-              ["Upcoming trips", counts.upcomingTrips],
-            ].map(([label, value]) => (
-              <div key={label} className="flex justify-between px-5 py-3.5">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="font-semibold tabular-nums">{count.format(Number(value))}</dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
+        {counts && (
+          <Card title="Activity">
+            <dl className="divide-y">
+              {[
+                ["Buses", counts.buses],
+                ["Drivers and staff", counts.crew],
+                ["Upcoming trips", counts.upcomingTrips],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between px-5 py-3.5">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-semibold tabular-nums">{count.format(Number(value))}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
         <Card title="Owner">
           <dl className="grid gap-5 p-5">
-            <Fact label="Name">{owner.name}</Fact>
-            <Fact label="Email">{owner.email}</Fact>
+            <Fact label="Name">{owner?.name}</Fact>
+            <Fact label="Email">{owner?.email}</Fact>
             {commission && (
               <Fact label="Commission">
-                {commission.percent}%{commission.usesDefault && " (platform default)"}
+                {commission.percent === undefined
+                  ? "Platform default"
+                  : `${commission.percent}%${commission.usesDefault ? " (platform default)" : ""}`}
               </Fact>
             )}
           </dl>

@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated, session } from "@/auth";
 import { type Money, money } from "./client";
-import { named, oneQuery, pagedQuery, pageOf } from "./paged";
+import { adapted, changed, companyOf, named, oneQuery, pagedQuery, pageOf } from "./paged";
 
 const status = z.enum(["confirmed", "completed", "missed", "cancelled"]);
 export type BookingStatus = z.infer<typeof status>;
@@ -35,6 +35,7 @@ const booking = z.object({
   total: money.optional(),
 });
 export type Booking = z.infer<typeof booking>;
+const bookingReply = adapted(companyOf, booking);
 
 const bookingDetails = booking.extend({
   boardingPoint: z.string(),
@@ -70,15 +71,17 @@ export interface BookingFilters {
 }
 
 export const bookingsQuery = (filters: BookingFilters) =>
-  pagedQuery("bookings", "/admin/bookings", booking, filters);
+  pagedQuery("bookings", "/admin/bookings", bookingReply, filters);
 
 export const bookingQuery = (id: string) =>
-  oneQuery("bookings", "/admin/bookings", bookingDetails, id);
+  oneQuery("bookings", "/admin/bookings", adapted(companyOf, bookingDetails), id);
 
 export const recentBookingsQuery = queryOptions({
   queryKey: ["bookings", "recent"],
   queryFn: async ({ signal }) => {
-    const { items } = await authenticated("/admin/bookings?limit=5", pageOf(booking), { signal });
+    const { items } = await authenticated("/admin/bookings?limit=5", pageOf(bookingReply), {
+      signal,
+    });
     return session.getUser()?.role === "super_admin"
       ? items
       : items.map(({ total: _, ...rest }) => rest);
@@ -100,14 +103,14 @@ export type Override = { reason: string } & (
 
 // Send the same key again when retrying the same request, so it can't happen twice.
 export const cancelBooking = (id: string, body: Cancellation, idempotencyKey: string) =>
-  authenticated(`/admin/bookings/${id}/cancel`, bookingDetails, {
+  authenticated(`/admin/bookings/${id}/cancel`, changed, {
     method: "POST",
     body,
     idempotencyKey,
   });
 
 export const overrideBooking = (id: string, body: Override, idempotencyKey: string) =>
-  authenticated(`/admin/bookings/${id}/override`, bookingDetails, {
+  authenticated(`/admin/bookings/${id}/override`, changed, {
     method: "POST",
     body,
     idempotencyKey,

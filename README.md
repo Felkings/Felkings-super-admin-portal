@@ -34,13 +34,17 @@ Open http://localhost:5173 and choose a sample account on the login page. The tw
 
 ### Sample data and the real API
 
-The backend isn't ready, so development runs on sample data. Most changes disappear when you reload the page. To use a real server, create a `.env.local` file and restart:
+Development runs on sample data. Most changes disappear when you reload the page.
+
+To use the real server, copy `.env.example` to `.env.local`, fill in the server's address, and run:
 
 ```sh
-VITE_API_URL=https://api.example.com/v1
+bun run dev:live
 ```
 
-The server must allow requests from the portal's address (CORS). Never put secrets in `VITE_` settings: they end up in the browser.
+You need a real staff login, and changes are real. The development server passes requests on, because the server doesn't allow browsers on other addresses yet (CORS). Tests always use sample data.
+
+Never put secrets in `VITE_` settings: they end up in the browser.
 
 A production build contains no sample data, so it needs `VITE_API_URL`.
 
@@ -50,7 +54,7 @@ A production build contains no sample data, so it needs `VITE_API_URL`.
 
 The portal still needs these from outside this repository:
 
-- **The backend.** Requests follow the proposed API, and section 8 of the plan lists what's still unclear in it. Run through every page once against the real server.
+- **The backend.** Requests follow the backend's OpenAPI file, and section 8 of the plan lists what's still unclear in it. Run through every page once against the real server.
 - **A secure login cookie**, so reloading the page doesn't log people out.
 - **Hosting.** Build with `VITE_API_URL` set, serve `dist/` over HTTPS, and send unknown addresses to `index.html`. Add security headers there, including a content security policy and `frame-ancestors 'none'`.
 - **The real logo**, terms, privacy policy and support contacts.
@@ -60,6 +64,7 @@ The portal still needs these from outside this repository:
 | Command             | What it does                                                            |
 | ------------------- | ----------------------------------------------------------------------- |
 | `bun run dev`       | Starts the development server                                           |
+| `bun run dev:live`  | The same, on the real server                                            |
 | `bun run build`     | Makes the production build in `dist/`                                   |
 | `bun run preview`   | Serves that build locally                                               |
 | `bun run lint`      | Checks code style; `bun run format` fixes it                            |

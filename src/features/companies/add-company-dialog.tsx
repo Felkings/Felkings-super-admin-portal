@@ -34,12 +34,12 @@ export function AddCompanyDialog({ onClose }: { onClose: () => void }) {
   const add = useMutation({
     mutationFn: ({ how, ...input }: z.output<typeof companyForm>) =>
       createCompany({ ...input, invite: how === "invite" }),
-    onSuccess: (company, { how }) => {
+    onSuccess: (company, { how, name, ownerEmail }) => {
       queryClient.invalidateQueries({ queryKey: ["companies"] });
       toast.success(
         how === "invite"
-          ? `An invitation was sent to ${company.owner.email}.`
-          : `${company.name} was added. Fill in its details next.`,
+          ? `An invitation was sent to ${ownerEmail}.`
+          : `${name} was added. Fill in its details next.`,
       );
       navigate({ to: "/admin/companies/$companyId", params: { companyId: company.id } });
     },

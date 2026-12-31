@@ -104,7 +104,7 @@ export function createFinance(tools: Tools, db: Database) {
     from: string,
     to: string,
     paid: boolean,
-  ): PayoutDetails {
+  ): PayoutDetails & Payout {
     const id = nextId++;
     return {
       id: `pay_out_${id}`,
@@ -117,7 +117,7 @@ export function createFinance(tools: Tools, db: Database) {
       bankReference: paid ? `TRF-${String(204_000 + id * 37)}` : null,
     };
   }
-  const payouts: PayoutDetails[] = [
+  const payouts: (PayoutDetails & Payout)[] = [
     ...companies.slice(0, 1).map((company) => payout(company, week.from, week.to, false)),
     ...[7, 14, 21, 28].flatMap((days) =>
       companies
@@ -127,7 +127,7 @@ export function createFinance(tools: Tools, db: Database) {
         ),
     ),
   ];
-  const brief = ({ lines: _, ...rest }: PayoutDetails): Payout => rest;
+  const brief = ({ lines: _, ...rest }: PayoutDetails & Payout): Payout => rest;
 
   const differences: Difference[] = [
     {
@@ -293,12 +293,13 @@ export function createFinance(tools: Tools, db: Database) {
       });
       return json(commission());
     }),
-    http.put<{ id: string }, { percent?: number; usesDefault?: true }>(
+    http.put<{ id: string }, { commissionPercent?: string; usesDefault?: true }>(
       `${admin}/companies/:id/commission`,
       async ({ request, params }) => {
         const refused = guard(request, true);
         if (refused) return refused;
-        const { percent } = await request.json();
+        const { commissionPercent } = await request.json();
+        const percent = commissionPercent === undefined ? undefined : Number(commissionPercent);
         const company = changeSample((sample) => {
           const found = sample.companies.find(({ id }) => id === params.id);
           if (found) {

@@ -32,12 +32,20 @@ function useOpenFile() {
 export function Documents({ company, canEdit }: { company: Company; canEdit: boolean }) {
   const [editing, setEditing] = useState<DocumentType>();
   const open = useOpenFile();
+  const { documents } = company;
 
+  if (!documents) {
+    return (
+      <p className="px-5 pt-1 pb-5 text-muted-foreground">
+        The server doesn't send this company's documents yet, so they can't be checked here.
+      </p>
+    );
+  }
   return (
     <>
       <ul className="divide-y">
         {documentTypes.map((type) => {
-          const document = company.documents.find((entry) => entry.type === type);
+          const document = documents.find((entry) => entry.type === type);
           const expired = document?.state === "expired";
           return (
             <li key={type} className="flex flex-wrap items-center gap-3 px-5 py-4">

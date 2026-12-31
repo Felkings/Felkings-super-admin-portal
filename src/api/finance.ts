@@ -3,7 +3,17 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated } from "@/auth";
 import { money } from "./client";
-import { named, oneQuery, pagedQuery, withParams } from "./paged";
+import {
+  adapted,
+  changed,
+  companyOf,
+  decimal,
+  itemsOf,
+  named,
+  oneQuery,
+  pagedQuery,
+  withParams,
+} from "./paged";
 
 const time = z.iso.datetime({ offset: true });
 const date = z.iso.date();
@@ -67,7 +77,7 @@ export const decideRefund = (
   body: { decision: "approve" | "reject" | "retry"; note: string },
   idempotencyKey: string,
 ) =>
-  authenticated(`/admin/refunds/${id}/decision`, refund, { method: "POST", body, idempotencyKey });
+  authenticated(`/admin/refunds/${id}/decision`, changed, { method: "POST", body, idempotencyKey });
 
 const difference = z.object({
   id: z.string(),
@@ -96,14 +106,14 @@ export const reconciliationQuery = (dates: Required<DateFilters>) =>
   });
 
 export const resolveDifference = (id: string, note: string) =>
-  authenticated(`/admin/reconciliation/${id}/resolve`, difference, {
+  authenticated(`/admin/reconciliation/${id}/resolve`, changed, {
     method: "POST",
     body: { note },
   });
 
 const commission = z.object({
-  defaultPercent: z.number(),
-  overrides: z.array(z.object({ companyId: z.string(), name: z.string(), percent: z.number() })),
+  defaultPercent: decimal,
+  overrides: z.array(z.object({ companyId: z.string(), name: z.string(), percent: decimal })),
 });
 export const commissionQuery = queryOptions({
   queryKey: ["commission"],
@@ -117,9 +127,10 @@ export const setCompanyCommission = (
   companyId: string,
   body: { percent: number } | { usesDefault: true },
 ) =>
-  authenticated(`/admin/companies/${companyId}/commission`, z.looseObject({ id: z.string() }), {
+  authenticated(`/admin/companies/${companyId}/commission`, changed, {
     method: "PUT",
-    body,
+    // The backend's schema asks for `commissionPercent`, its example for `percent`.
+    body: "percent" in body ? { ...body, commissionPercent: body.percent.toFixed(2) } : body,
   });
 
 const amounts = { gross: money, refunds: money, commission: money, net: money };
@@ -140,7 +151,7 @@ export const settlementsQuery = (dates: Required<DateFilters>) =>
     queryFn: ({ signal }) =>
       authenticated(
         withParams("/admin/settlements", dates),
-        z.object({ items: z.array(settlement) }),
+        itemsOf(adapted(companyOf, settlement)).transform((items) => ({ items })),
         { signal },
       ),
   });
@@ -157,6 +168,8 @@ const payout = z.object({
 });
 export type Payout = z.infer<typeof payout>;
 const payoutDetails = payout.extend({
+  /** A statement may leave out whose it is. */
+  company: named.optional(),
   lines: z.array(
     z.object({ bookingId: z.string(), reference: z.string(), gross: money, commission: money }),
   ),
@@ -170,14 +183,15 @@ export interface PayoutFilters extends DateFilters {
   cursor?: string;
 }
 export const payoutsQuery = (filters: PayoutFilters) =>
-  pagedQuery("payouts", "/admin/payouts", payout, filters);
-export const payoutQuery = (id: string) => oneQuery("payouts", "/admin/payouts", payoutDetails, id);
+  pagedQuery("payouts", "/admin/payouts", adapted(companyOf, payout), filters);
+export const payoutQuery = (id: string) =>
+  oneQuery("payouts", "/admin/payouts", adapted(companyOf, payoutDetails), id);
 
 /** The server works out the amount. */
 export const preparePayout = (
   body: { companyId: string; periodFrom: string; periodTo: string },
   idempotencyKey: string,
-) => authenticated("/admin/payouts", payout, { method: "POST", body, idempotencyKey });
+) => authenticated("/admin/payouts", changed, { method: "POST", body, idempotencyKey });
 
 /** Records a transfer someone already made. It doesn't send money. */
 export const completePayout = (
@@ -185,4 +199,4 @@ export const completePayout = (
   body: { paidAt: string; bankReference: string },
   idempotencyKey: string,
 ) =>
-  authenticated(`/admin/payouts/${id}/complete`, payout, { method: "POST", body, idempotencyKey });
+  authenticated(`/admin/payouts/${id}/complete`, changed, { method: "POST", body, idempotencyKey });

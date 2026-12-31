@@ -3,24 +3,24 @@ import { HttpResponse, http } from "msw";
 import { baseUrl } from "@/api/client";
 import type {
   Company,
-  CompanyAction,
   CompanyStatus,
+  CompanyUserAction,
   DocumentInput,
   NewCompany,
 } from "@/api/companies";
 import type { StaffChange, StaffUser } from "@/api/staff";
-import type { Station } from "@/api/stations";
-import { changeSample, readSample, type Sample } from "./sample";
+import type { Station, StationInput } from "@/api/stations";
+import { changeSample, readSample, type Sample, type SampleCompany } from "./sample";
 import { json, missing, problem, type Tools } from "./tools";
 
 const done = () => new HttpResponse(null, { status: 204 });
 const expired = () => problem(410, "link_expired", "This link has expired or was already used.");
 
-const moves: Record<CompanyAction, { from: CompanyStatus; to: CompanyStatus }> = {
-  approve: { from: "pending_review", to: "active" },
-  reject: { from: "pending_review", to: "rejected" },
-  suspend: { from: "active", to: "suspended" },
-  reactivate: { from: "suspended", to: "active" },
+/** The statuses a company can come from to get this one. */
+const moves: Partial<Record<CompanyStatus, CompanyStatus[]>> = {
+  active: ["pending_review", "suspended"],
+  rejected: ["pending_review"],
+  suspended: ["active"],
 };
 
 /** A refused change. Throwing it inside changeSample keeps the sample as it was. */
@@ -58,7 +58,7 @@ export function createCompanies(tools: Tools) {
   const refuse = (status: number, code: string, message: string): never => {
     throw new Refused(problem(status, code, message));
   };
-  const show = ({ commission, ...company }: Company, seesMoney: boolean) =>
+  const show = ({ commission, ...company }: SampleCompany, seesMoney: boolean) =>
     seesMoney ? { ...company, commission } : company;
 
   const invited = (sample: Sample, token: unknown) =>
@@ -72,7 +72,7 @@ export function createCompanies(tools: Tools) {
     return changeSample((sample) => {
       const id = `fil_${sample.nextId++}`;
       sample.files[id] = { name: file.name, purpose: String(form.get("purpose")) };
-      return json({ id, name: file.name }, { status: 201 });
+      return json({ id, originalName: file.name, purpose: form.get("purpose") }, { status: 201 });
     });
   }
 
@@ -97,7 +97,7 @@ export function createCompanies(tools: Tools) {
             refuse(409, "email_in_use", "Someone already uses that email address.");
           }
           const id = `company-${sample.nextId++}`;
-          const company: Company = {
+          const company = {
             id,
             name: input.name,
             phone: input.ownerPhone,
@@ -107,7 +107,7 @@ export function createCompanies(tools: Tools) {
             documents: [],
             commission: { percent: 8, usesDefault: true },
             counts: { buses: 0, crew: 0, upcomingTrips: 0 },
-          } as Company;
+          } as unknown as SampleCompany;
           sample.companies.unshift(company);
           return company;
         },
@@ -127,14 +127,13 @@ export function createCompanies(tools: Tools) {
       ),
     ),
     http.post<{ id: string }>(`${admin}/companies/:id/status`, ({ request, params }) =>
-      change<{ action: CompanyAction; reason?: string }>(request, (sample, input) => {
+      change<{ status: CompanyStatus; reason?: string }>(request, (sample, input) => {
         const company = sample.companies.find(({ id }) => id === params.id);
         if (!company) return;
-        const { from, to } = moves[input.action];
-        if (company.status !== from) {
+        if (!moves[input.status]?.includes(company.status)) {
           refuse(409, "status_changed", "Someone else already changed this company.");
         }
-        if (input.action === "approve") {
+        if (company.status === "pending_review" && input.status === "active") {
           sample.companyUsers.push({
             ...company.owner,
             companyId: company.id,
@@ -142,7 +141,10 @@ export function createCompanies(tools: Tools) {
             status: "invited",
           } as Sample["companyUsers"][number]);
         }
-        return Object.assign(company, { status: to, statusReason: input.reason ?? null });
+        return Object.assign(company, {
+          status: input.status,
+          statusReason: input.reason ?? null,
+        });
       }),
     ),
     http.get<{ id: string }>(
@@ -153,21 +155,24 @@ export function createCompanies(tools: Tools) {
           items: readSample().companyUsers.filter(({ companyId }) => companyId === params.id),
         }),
     ),
-    http.patch<{ id: string; userId: string }>(
-      `${admin}/companies/:id/users/:userId`,
-      ({ request, params }) =>
-        change<{ status?: "active" | "inactive" }>(request, (sample, input) => {
+    http.post<{ id: string; userId: string }>(
+      `${admin}/companies/:id/users/:userId/actions`,
+      async ({ request, params }) => {
+        const reply = await change<{ action: CompanyUserAction }>(request, (sample, { action }) => {
           const users = sample.companyUsers.filter(({ companyId }) => companyId === params.id);
           const user = users.find(({ id }) => id === params.userId);
           const owners = users.filter(
             ({ role, status }) => role === "company_owner" && status === "active",
           );
-          if (input.status === "inactive" && owners.length === 1 && owners[0] === user) {
+          if (action === "deactivate" && owners.length === 1 && owners[0] === user) {
             refuse(409, "last_owner", "A company must keep one active owner.");
           }
-          if (user && input.status) user.status = input.status;
+          if (user && action === "activate") user.status = "active";
+          if (user && action === "deactivate") user.status = "inactive";
           return user;
-        }),
+        });
+        return reply.ok ? done() : reply;
+      },
     ),
 
     http.get(`${baseUrl}/company-invites/:token`, ({ params }) => {
@@ -188,7 +193,7 @@ export function createCompanies(tools: Tools) {
     http.post(`${baseUrl}/company-invites/:token/files`, ({ request, params }) =>
       invited(readSample(), params.token) ? store(request) : expired(),
     ),
-    http.post(`${baseUrl}/company-invites/:token`, async ({ request, params }) => {
+    http.post(`${baseUrl}/company-invites/:token/submit`, async ({ request, params }) => {
       const { documents, ...details } = (await request.json()) as { documents: DocumentInput[] };
       return changeSample((sample) => {
         const company = invited(sample, params.token);
@@ -230,6 +235,7 @@ export function createCompanies(tools: Tools) {
             id: `pu_new_${sample.nextId++}`,
             status: "invited",
             twoFactorEnabled: false,
+            lastLoginAt: null,
           } as StaffUser;
           sample.staff.push(user);
           return user;
@@ -238,7 +244,7 @@ export function createCompanies(tools: Tools) {
       ),
     ),
     http.patch<{ id: string }>(`${admin}/users/:id`, ({ request, params }) =>
-      change<StaffChange>(request, (sample, { resendInvite: _, resetTwoFactor, ...input }) => {
+      change<StaffChange>(request, (sample, { resetTwoFactor, ...input }) => {
         const user = sample.staff.find(({ id }) => id === params.id);
         if (!user) return;
         Object.assign(user, input, resetTwoFactor && { twoFactorEnabled: false });
@@ -265,14 +271,14 @@ export function createCompanies(tools: Tools) {
       );
     }),
     http.post(`${admin}/stations`, ({ request }) =>
-      change<Pick<Station, "city" | "name" | "latitude" | "longitude">>(
+      change<StationInput>(
         request,
         (sample, input) => {
-          const station: Station = {
+          const station = {
             ...input,
             id: `station-${sample.nextId++}`,
             routes: 0,
-            status: "active",
+            status: "active" as const,
           };
           sample.stations.push(station);
           return station;

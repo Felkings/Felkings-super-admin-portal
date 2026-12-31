@@ -31,7 +31,14 @@ export function papers(documents: Held[], needed: DocumentName[]) {
   return { state: "valid", label: "All fine" } as const;
 }
 
-export function Papers({ documents, needed }: { documents: Held[]; needed: DocumentName[] }) {
+interface PapersProps {
+  /** Undefined when the server doesn't send them. */
+  documents: Held[] | undefined;
+  needed: DocumentName[];
+}
+
+export function Papers({ documents, needed }: PapersProps) {
+  if (!documents) return <span className="text-muted-foreground">Not known</span>;
   const { state, label } = papers(documents, needed);
   if (state === "valid") return <Chip icon={FileCheck} label={label} />;
   if (state === "expiring") return <Chip icon={FileClock} tone="attention" label={label} />;

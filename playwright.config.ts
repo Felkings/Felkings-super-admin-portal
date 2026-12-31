@@ -15,7 +15,8 @@ export default defineConfig({
   webServer: {
     // Its own cache, so it can run beside an open dev server.
     command: "bun run dev --port 4319 --strictPort --bypass-lock",
-    env: { VITE_CACHE_DIR: "node_modules/.vite-e2e" },
+    // An empty address keeps the tests on sample data, whatever .env.local says.
+    env: { VITE_CACHE_DIR: "node_modules/.vite-e2e", VITE_API_URL: "" },
     url,
     reuseExistingServer: false,
   },

@@ -26,10 +26,22 @@ const actions: Record<CompanyStatus, CompanyAction[]> = {
 
 export const actionsFor = (status: CompanyStatus) => actions[status];
 
+function missingDetails(company: Company) {
+  const missing: string[] = [];
+  if (!company.legalName) missing.push("legal name");
+  if (!company.registrationNumber) missing.push("registration number");
+  return missing;
+}
+
 /** What approval would be missing, in words. */
 export function missingFrom(company: Company): string[] {
+  const { documents } = company;
+  // Not sent by the server: whoever approves must know nobody checked them.
+  if (!documents) {
+    return [...missingDetails(company), "the documents, which the server doesn't send yet"];
+  }
   const missing = documentTypes
-    .filter((type) => !company.documents.some((document) => document.type === type))
+    .filter((type) => !documents.some((document) => document.type === type))
     .map((type) => documentNames[type].toLowerCase());
   if (!company.legalName) missing.unshift("legal name");
   if (!company.registrationNumber) missing.push("registration number");

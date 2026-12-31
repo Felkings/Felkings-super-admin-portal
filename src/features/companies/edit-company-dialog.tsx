@@ -42,10 +42,11 @@ export function EditCompanyDialog({ company, onClose }: { company: Company; onCl
       return updateCompany(company.id, Object.fromEntries(changed));
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["companies"] });
       toast.success("The company's details were saved.");
       onClose();
     },
+    // After an error too: the server may have saved some of it.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["companies"] }),
   });
   // Read during render, or the form doesn't track them.
   const { errors, dirtyFields: _ } = form.formState;

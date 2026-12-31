@@ -2,15 +2,15 @@
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated } from "@/auth";
-import { empty } from "./client";
-import { pagedQuery, pageOf } from "./paged";
+import { empty, notFiltered } from "./client";
+import { adapted, pageOf, withParams } from "./paged";
 
 const time = z.iso.datetime({ offset: true });
 const target = z.object({ type: z.string(), id: z.string() });
 export type Target = z.infer<typeof target>;
 const values = z.record(z.string(), z.unknown()).nullish();
 
-const entry = z.object({
+const record = z.object({
   id: z.string(),
   at: time,
   user: z.object({ id: z.string(), name: z.string(), role: z.string() }),
@@ -20,7 +20,28 @@ const entry = z.object({
   after: values,
   ip: z.string().nullish(),
 });
-export type ActivityEntry = z.infer<typeof entry>;
+const entry = adapted((raw) => {
+  if (raw.user) return {};
+  // The server has one free-form `extra` where before and after may be.
+  const extra = values.safeParse(raw.extra).data;
+  const split = extra && ("before" in extra || "after" in extra);
+  return {
+    at: raw.createdAt,
+    user: {
+      id: raw.actorId ?? "",
+      name: raw.actorName || "The system",
+      role: raw.actorType ?? "system",
+    },
+    target:
+      raw.targetType && raw.targetId
+        ? { type: String(raw.targetType).toLowerCase(), id: raw.targetId }
+        : null,
+    before: split ? extra.before : null,
+    after: split ? extra.after : extra,
+    ip: raw.ipAddress,
+  };
+}, record);
+export type ActivityEntry = z.infer<typeof record>;
 
 export interface ActivityFilters {
   userId?: string;
@@ -29,8 +50,35 @@ export interface ActivityFilters {
   to?: string;
   cursor?: string;
 }
+/** The filters under the server's names. The download needs them too. */
+export const activityParams = ({ from, to, ...rest }: ActivityFilters) => ({
+  ...rest,
+  dateFrom: from,
+  dateTo: to,
+});
+// The server may send each entry inside its own list.
+const entries = z.preprocess(
+  (raw) =>
+    raw && typeof raw === "object" && "items" in raw && Array.isArray(raw.items)
+      ? { ...raw, items: raw.items.flat() }
+      : raw,
+  pageOf(entry),
+);
 export const activityQuery = (filters: ActivityFilters) =>
-  pagedQuery("activity", "/admin/activity", entry, filters);
+  queryOptions({
+    queryKey: ["activity", "list", filters],
+    queryFn: async ({ signal }) => {
+      const page = await authenticated(
+        withParams("/admin/activity", activityParams(filters)),
+        entries,
+        { signal },
+      );
+      if (filters.userId && page.items.some(({ user }) => user.id !== filters.userId)) {
+        throw notFiltered("person");
+      }
+      return page;
+    },
+  });
 
 const alert = z.object({
   id: z.string(),
@@ -48,7 +96,7 @@ export const alertsQuery = queryOptions({
   queryFn: ({ signal }) =>
     authenticated(
       "/portal/notifications",
-      pageOf(alert).extend({ unreadCount: z.int().nonnegative() }),
+      z.object({ items: z.array(alert), unreadCount: z.int().nonnegative() }),
       { signal },
     ),
   refetchInterval: 60_000,

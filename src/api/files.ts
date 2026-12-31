@@ -1,8 +1,12 @@
 // docs/portal-api.md, section 4.
 import { z } from "zod";
 import { authenticated } from "@/auth";
+import { adapted } from "./paged";
 
-export const uploadedFile = z.object({ id: z.string(), name: z.string() });
+export const uploadedFile = adapted(
+  (raw) => ({ name: raw.name ?? raw.originalName }),
+  z.object({ id: z.string(), name: z.string() }),
+);
 export type UploadedFile = z.infer<typeof uploadedFile>;
 
 export function fileForm(file: File, purpose: "company_document" | "logo") {
