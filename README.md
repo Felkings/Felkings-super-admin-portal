@@ -48,7 +48,9 @@ Never put secrets in `VITE_` settings: they end up in the browser.
 
 A production build contains no sample data, so it needs `VITE_API_URL`.
 
-**Demo on Vercel.** `vercel.json` builds with `VITE_DEMO=true`, which keeps the sample data and sample accounts, so the hosted portal works without a backend. Setting `VITE_API_URL` in Vercel turns the demo off at the next deployment.
+**On Vercel.** `vercel.ts` builds the portal for the real server and passes `/v1` on to it. Set `API_PROXY_TARGET` (the server's address, without `/v1`) in the project's environment variables, or the build stops. For a demo with sample data, build with `VITE_DEMO=true` and no `VITE_API_URL`.
+
+Sending announcements is turned off on the real server: see `canSendAnnouncements` in `src/api/announcements.ts`.
 
 ## Going live
 
