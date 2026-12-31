@@ -21,8 +21,14 @@ import { payoutStatuses, periodText } from "@/features/money/words";
 import { formatDate, today } from "@/lib/dates";
 import { useIdempotencyKey } from "@/lib/idempotency";
 import { formatMoney } from "@/lib/money";
+import { openingRecord } from "@/lib/opening";
 
-export const Route = createFileRoute("/admin/payouts/$payoutId")({ component: PayoutPage });
+export const Route = createFileRoute("/admin/payouts/$payoutId")({
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("payouts", cause)) queryClient.prefetchQuery(payoutQuery(params.payoutId));
+  },
+  component: PayoutPage,
+});
 
 function PayoutPage() {
   const { payoutId } = Route.useParams();

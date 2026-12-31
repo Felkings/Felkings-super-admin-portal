@@ -1,19 +1,10 @@
-import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
-import { ApiError } from "@/api/client";
 import { session } from "@/auth";
 import { NotFound, PageError } from "./components/layout/messages";
+import { createQueryClient } from "./lib/query-client";
 import { routeTree } from "./routeTree.gen";
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Asking again helps when the connection or the server failed, not when it answered.
-      retry: (failures, error) =>
-        failures < 3 && !(error instanceof ApiError && error.status > 0 && error.status < 500),
-    },
-  },
-});
+export const queryClient = createQueryClient();
 
 // Cached data goes whenever a different person (or nobody) is logged in, or their role changes,
 // so nothing of the last person's stays in this browser.
@@ -32,6 +23,11 @@ export const router = createRouter({
   routeTree,
   context: { queryClient },
   scrollRestoration: true,
+  // Pointing at a link loads its page. The delay skips links the mouse only passes over.
+  defaultPreload: "intent",
+  defaultPreloadDelay: 80,
+  // How old data may be is the query client's decision alone.
+  defaultPreloadStaleTime: 0,
   // Defaults apply on the page that failed, so the sidebar and header stay.
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: PageError,

@@ -18,10 +18,15 @@ import { Documents } from "@/features/companies/documents";
 import { EditCompanyDialog } from "@/features/companies/edit-company-dialog";
 import { actionsFor, companyStatuses } from "@/features/companies/status";
 import { StatusDialog } from "@/features/companies/status-dialog";
+import { openingRecord } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
 export const Route = createFileRoute("/admin/companies/$companyId")({
   validateSearch: z.object({ tab: z.enum(["users"]).optional().catch(undefined) }),
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("companies", cause))
+      queryClient.prefetchQuery(companyQuery(params.companyId));
+  },
   component: CompanyPage,
 });
 

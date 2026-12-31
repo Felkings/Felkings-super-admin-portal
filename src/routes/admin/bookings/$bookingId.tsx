@@ -22,9 +22,15 @@ import {
 import { routeName } from "@/features/trips/trip";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { openingRecord } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
-export const Route = createFileRoute("/admin/bookings/$bookingId")({ component: BookingPage });
+export const Route = createFileRoute("/admin/bookings/$bookingId")({
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("bookings", cause)) queryClient.prefetchQuery(bookingQuery(params.bookingId));
+  },
+  component: BookingPage,
+});
 
 const actionNames: Record<BookingAction, string> = {
   cancel: "Cancel booking",

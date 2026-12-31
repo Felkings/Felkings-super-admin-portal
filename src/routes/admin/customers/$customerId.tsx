@@ -16,9 +16,16 @@ import { Button } from "@/components/ui/button";
 import { BlockDialog, CustomerStatusChip } from "@/features/customers/customer";
 import { routeName } from "@/features/trips/trip";
 import { formatDate } from "@/lib/dates";
+import { openingRecord } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
-export const Route = createFileRoute("/admin/customers/$customerId")({ component: CustomerPage });
+export const Route = createFileRoute("/admin/customers/$customerId")({
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("customers", cause))
+      queryClient.prefetchQuery(customerQuery(params.customerId));
+  },
+  component: CustomerPage,
+});
 
 function CustomerPage() {
   const { customerId } = Route.useParams();

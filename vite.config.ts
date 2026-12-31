@@ -19,6 +19,21 @@ export default defineConfig(({ command, mode }) => {
   if (live && !target) throw new Error("Set API_PROXY_TARGET in .env.local (see .env.example).");
   return {
     server: live ? { proxy: { "/v1": { target, changeOrigin: true } } } : undefined,
+    build: {
+      rolldownOptions: {
+        output: {
+          // Libraries change less often than the portal, so browsers keep them after an update.
+          codeSplitting: {
+            groups: [
+              {
+                name: "libraries",
+                test: /node_modules\/(react|react-dom|scheduler|zod|sonner|cn|@tanstack)\//,
+              },
+            ],
+          },
+        },
+      },
+    },
     define: { __SAMPLE_DATA__: sampleData },
     cacheDir: process.env.VITE_CACHE_DIR,
     // Pages load on demand, so Vite would find their libraries late and reload the page while in use.

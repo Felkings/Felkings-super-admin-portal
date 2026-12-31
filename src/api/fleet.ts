@@ -122,6 +122,8 @@ export const busesQuery = (filters: FleetFilters) =>
     },
   });
 
+export const expiredBusesQuery = busesQuery({ documents: "expired" });
+
 export const crewQuery = (filters: FleetFilters & { role?: CrewMember["role"] }) =>
   queryOptions({
     queryKey: ["crew", "list", filters],

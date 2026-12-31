@@ -33,9 +33,15 @@ const formats = {
   month: { month: "short", year: "numeric" },
   time: { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
+type DateStyle = keyof typeof formats;
 
-export function formatDate(date: string, style: keyof typeof formats = "full") {
-  return new Intl.DateTimeFormat("en-GB", { ...formats[style], timeZone: TIME_ZONE }).format(
-    new Date(date),
-  );
+// Making a formatter is slow, and tables format many dates.
+const formatters: Partial<Record<DateStyle, Intl.DateTimeFormat>> = {};
+
+export function formatDate(date: string, style: DateStyle = "full") {
+  formatters[style] ??= new Intl.DateTimeFormat("en-GB", {
+    ...formats[style],
+    timeZone: TIME_ZONE,
+  });
+  return formatters[style].format(new Date(date));
 }

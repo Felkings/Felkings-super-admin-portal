@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { type Trip, tripsQuery } from "@/api/trips";
 import { CompanyFilter } from "@/components/filters/company-filter";
 import { FilterBar } from "@/components/filters/filter-bar";
@@ -15,8 +16,9 @@ import { Input } from "@/components/ui/input";
 import { lateness, routeName, TripStatus, tripProblems } from "@/features/trips/trip";
 import { formatDate, today } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
 
-const search = z.object({
+const pageSearch = z.object({
   trail: listSearch.trail,
   company: z.string().optional().catch(undefined),
   day: z.iso.date().optional().catch(undefined),
@@ -27,8 +29,24 @@ const search = z.object({
   attention: z.literal(true).optional().catch(undefined),
 });
 
+const pageQuery = ({ trail, company, day, status, attention }: z.infer<typeof pageSearch>) =>
+  tripsQuery({
+    companyId: company,
+    // Without a day, start from today: finished trips are rarely what people came for.
+    from: day ?? (status === "completed" || status === "cancelled" ? undefined : today()),
+    to: day,
+    status,
+    needsAttention: attention,
+    cursor: trail?.at(-1),
+  });
+
 export const Route = createFileRoute("/admin/trips/")({
-  validateSearch: search,
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("trips", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: TripsPage,
 });
 
@@ -78,20 +96,13 @@ const columns: Column<Trip>[] = [
 ];
 
 function TripsPage() {
-  const { trail = [], company, day, status, attention } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], company, day, status, attention } = search;
   const navigate = Route.useNavigate();
   const filters = { company, day, status, attention };
   const filtered = Object.values(filters).some(Boolean);
   const query = useQuery({
-    ...tripsQuery({
-      companyId: company,
-      // Without a day, start from today: finished trips are rarely what people came for.
-      from: day ?? (status === "completed" || status === "cancelled" ? undefined : today()),
-      to: day,
-      status,
-      needsAttention: attention,
-      cursor: trail.at(-1),
-    }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const filter = (change: Partial<typeof filters>) =>

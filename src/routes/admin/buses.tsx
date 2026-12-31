@@ -1,14 +1,27 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { type Bus, busesQuery, suspendBus } from "@/api/fleet";
 import { Page } from "@/components/layout/page";
 import type { Column } from "@/components/lists/data-table";
 import { Papers } from "@/features/fleet/documents";
-import { FleetList, fleetSearch } from "@/features/fleet/fleet-list";
+import { FleetList } from "@/features/fleet/fleet-list";
+import { fleetSearch } from "@/features/fleet/search";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object(fleetSearch);
+
+const pageQuery = ({ trail, company, ...rest }: z.infer<typeof pageSearch>) =>
+  busesQuery({ ...rest, companyId: company, cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/buses")({
-  validateSearch: z.object(fleetSearch),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("buses", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: BusesPage,
 });
 
@@ -36,11 +49,11 @@ const columns: Column<Bus>[] = [
 ];
 
 function BusesPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
-  const { company, ...rest } = filters;
   const query = useQuery({
-    ...busesQuery({ ...rest, companyId: company, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   return (
