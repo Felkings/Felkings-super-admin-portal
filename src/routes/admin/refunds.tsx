@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { decideRefund, type Refund, refundsQuery } from "@/api/finance";
 import { settingsQuery } from "@/api/settings";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
@@ -23,28 +24,41 @@ import { formatDate } from "@/lib/dates";
 import { useIdempotencyKey } from "@/lib/idempotency";
 import { listSearch } from "@/lib/list-search";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  trail: listSearch.trail,
+  company: z.string().optional().catch(undefined),
+  status: z.enum(["requested", "processing", "refunded", "rejected"]).optional().catch(undefined),
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, company, ...rest }: z.infer<typeof pageSearch>) =>
+  refundsQuery({ ...rest, companyId: company, cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/refunds")({
-  validateSearch: z.object({
-    trail: listSearch.trail,
-    company: z.string().optional().catch(undefined),
-    status: z.enum(["requested", "processing", "refunded", "rejected"]).optional().catch(undefined),
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("refunds", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+    queryClient.prefetchQuery(settingsQuery);
+  },
   component: RefundsPage,
 });
 
 type Decision = { refund: Refund; decision: "approve" | "reject" | "retry" };
 
 function RefundsPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
   const companyName = useCompanyName();
   const { company, ...rest } = filters;
   const params = { ...rest, companyId: company };
   const query = useQuery({
-    ...refundsQuery({ ...params, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   // Approving is only for people here when the platform's settings say so.

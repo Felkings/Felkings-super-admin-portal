@@ -184,6 +184,8 @@ export interface PayoutFilters extends DateFilters {
 }
 export const payoutsQuery = (filters: PayoutFilters) =>
   pagedQuery("payouts", "/admin/payouts", adapted(companyOf, payout), filters);
+/** Only for the count on Home. The payout pages themselves always check again. */
+export const payoutsToSendQuery = { ...payoutsQuery({ status: "scheduled" }), staleTime: 30_000 };
 export const payoutQuery = (id: string) =>
   oneQuery("payouts", "/admin/payouts", adapted(companyOf, payoutDetails), id);
 

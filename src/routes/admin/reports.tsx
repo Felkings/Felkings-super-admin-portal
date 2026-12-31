@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "cn";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { type Report, reportQuery } from "@/api/reports";
 import { CompanyFilter } from "@/components/filters/company-filter";
 import { FilterBar } from "@/components/filters/filter-bar";
@@ -14,6 +15,7 @@ import type { Column } from "@/components/lists/data-table";
 import { ExportMenu } from "@/components/lists/export-menu";
 import { ListCard } from "@/components/lists/list-card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { loadTrendChart, TrendChart } from "@/features/dashboard/lazy-trend-chart";
 import { dashboardSearch, periodFor } from "@/features/dashboard/period";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import {
@@ -27,16 +29,42 @@ import {
   values,
 } from "@/features/reports/reports";
 import { formatDate } from "@/lib/dates";
+import { opening } from "@/lib/opening";
 
-const TrendChart = lazy(() => import("@/features/dashboard/trend-chart"));
 const names = ["revenue", "commission", "top-routes", "occupancy", "user-growth"] as const;
 
+const pageSearch = dashboardSearch.omit({ metric: true }).extend({
+  report: z.enum(names).optional().catch(undefined),
+  by: z.enum(["day", "week", "month", "company", "route"]).optional().catch(undefined),
+  company: z.string().optional().catch(undefined),
+});
+
+/** What the address asks for, with the defaults filled in. */
+function asked(search: z.infer<typeof pageSearch>) {
+  const { report: name = "revenue", by, company } = search;
+  const period = periodFor(search);
+  const groupBy = groupingFor(name, by, period.groupBy);
+  const companyId = reports[name].byCompany ? company : undefined;
+  return {
+    name,
+    period,
+    groupBy,
+    filters: { from: period.from, to: period.to, groupBy, companyId },
+  };
+}
+function pageQuery(search: z.infer<typeof pageSearch>) {
+  const { name, filters } = asked(search);
+  return reportQuery(name, filters);
+}
+
 export const Route = createFileRoute("/admin/reports")({
-  validateSearch: dashboardSearch.omit({ metric: true }).extend({
-    report: z.enum(names).optional().catch(undefined),
-    by: z.enum(["day", "week", "month", "company", "route"]).optional().catch(undefined),
-    company: z.string().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("reports", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    loadTrendChart();
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: ReportsPage,
 });
 
@@ -45,19 +73,12 @@ type Row = Report["rows"][number];
 function ReportsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { report: name = "revenue", by, company } = search;
+  const { by, company } = search;
+  const { name, period, groupBy, filters } = asked(search);
   const info = reports[name];
-  const period = periodFor(search);
-  const groupBy = groupingFor(name, by, period.groupBy);
   const timed = groupBy !== undefined && timeGroups.includes(groupBy);
-  const filters = {
-    from: period.from,
-    to: period.to,
-    groupBy,
-    companyId: info.byCompany ? company : undefined,
-  };
   const query = useQuery({
-    ...reportQuery(name, filters),
+    ...pageQuery(search),
     // Another report's rows have other values, so only keep the same report on screen.
     placeholderData: (previous, last) =>
       last?.queryKey[2] === name ? keepPreviousData(previous) : undefined,

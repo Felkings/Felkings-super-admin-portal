@@ -1,19 +1,32 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { type CrewMember, crewQuery, suspendCrew } from "@/api/fleet";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { Page } from "@/components/layout/page";
 import type { Column } from "@/components/lists/data-table";
 import { Papers } from "@/features/fleet/documents";
-import { FleetList, fleetSearch } from "@/features/fleet/fleet-list";
+import { FleetList } from "@/features/fleet/fleet-list";
+import { fleetSearch } from "@/features/fleet/search";
+import { opening } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
+const pageSearch = z.object({
+  ...fleetSearch,
+  role: z.enum(["driver", "staff"]).optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, company, ...rest }: z.infer<typeof pageSearch>) =>
+  crewQuery({ ...rest, companyId: company, cursor: trail?.at(-1) });
+
 export const Route = createFileRoute("/admin/crew")({
-  validateSearch: z.object({
-    ...fleetSearch,
-    role: z.enum(["driver", "staff"]).optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("crew", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: CrewPage,
 });
 
@@ -44,11 +57,11 @@ const columns: Column<CrewMember>[] = [
 ];
 
 function CrewPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
-  const { company, ...rest } = filters;
   const query = useQuery({
-    ...crewQuery({ ...rest, companyId: company, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   return (

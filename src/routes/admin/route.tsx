@@ -7,16 +7,22 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { type CSSProperties, useEffect } from "react";
+import { alertsQuery } from "@/api/activity";
+import { pendingCompaniesQuery } from "@/api/companies";
 import { can, session, useSession } from "@/auth";
 import { Header } from "@/components/layout/header";
 import { NotAllowed } from "@/components/layout/messages";
 import { findNavPage } from "@/components/layout/navigation";
 import { Brand, SectionTabs, SidebarNav } from "@/components/layout/sidebar";
+import { opening } from "@/lib/opening";
 import { useMenuCollapsed } from "@/lib/sidebar";
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: ({ location }) => {
+  beforeLoad: ({ context: { queryClient }, location, cause }) => {
     if (!session.getUser()) throw redirect({ to: "/login", search: { returnTo: location.href } });
+    // The menu and the bell are on every page.
+    if (opening("approvals", cause)) queryClient.prefetchQuery(pendingCompaniesQuery);
+    if (opening("notifications", cause)) queryClient.prefetchQuery(alertsQuery);
   },
   component: AdminLayout,
 });

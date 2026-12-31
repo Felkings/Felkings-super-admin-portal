@@ -77,6 +77,13 @@ export interface CompanyFilters {
 
 export const companiesQuery = (filters: CompanyFilters) =>
   pagedQuery("companies", "/admin/companies", company, filters);
+/** The list on the companies and approvals pages. */
+export const companyListQuery = (filters: CompanyFilters) =>
+  companiesQuery({ ...filters, limit: 10 });
+/** Companies waiting for a decision. */
+export const pendingCompaniesQuery = companiesQuery({ status: "pending_review" });
+/** For filters and names. They rarely change, and a change made here loads them again. */
+export const allCompaniesQuery = { ...companiesQuery({ limit: 100 }), staleTime: 5 * 60_000 };
 export const companyQuery = (companyId: string) =>
   oneQuery("companies", "/admin/companies", company, companyId);
 

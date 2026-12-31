@@ -18,9 +18,19 @@ import {
 import { sentence } from "@/features/bookings/words";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({ trail: listSearch.trail });
+
+const pageQuery = ({ trail }: z.infer<typeof pageSearch>) =>
+  announcementsQuery({ cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/announcements")({
-  validateSearch: z.object({ trail: listSearch.trail }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("announcements", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: AnnouncementsPage,
 });
 
@@ -33,12 +43,13 @@ const looks: Record<string, Parameters<typeof Chip>[0]> = {
 const count = new Intl.NumberFormat("en-GH");
 
 function AnnouncementsPage() {
-  const { trail = [] } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [] } = search;
   const navigate = Route.useNavigate();
   const companyName = useCompanyName();
   const [writing, setWriting] = useState(false);
   const query = useQuery({
-    ...announcementsQuery({ cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
 

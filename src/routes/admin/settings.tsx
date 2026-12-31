@@ -17,9 +17,16 @@ import {
   VersionsDialog,
 } from "@/features/settings/dialogs";
 import { dayNames, ruleSentences } from "@/features/settings/rules";
+import { opening } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
-export const Route = createFileRoute("/admin/settings")({ component: SettingsPage });
+export const Route = createFileRoute("/admin/settings")({
+  beforeLoad: ({ context: { queryClient }, cause }) => {
+    if (!opening("settings", cause)) return;
+    queryClient.prefetchQuery(settingsQuery);
+  },
+  component: SettingsPage,
+});
 
 const dialogs = {
   hold: SeatHoldDialog,

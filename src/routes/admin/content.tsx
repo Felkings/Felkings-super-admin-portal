@@ -24,11 +24,16 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { audiences, FaqDialog } from "@/features/settings/faq-dialog";
 import { formatDate } from "@/lib/dates";
+import { opening } from "@/lib/opening";
 
 export const Route = createFileRoute("/admin/content")({
   validateSearch: z.object({
     page: z.enum(["faqs", "terms", "privacy"]).optional().catch(undefined),
   }),
+  beforeLoad: ({ context: { queryClient }, cause }) => {
+    if (!opening("content", cause)) return;
+    queryClient.prefetchQuery(contentQuery);
+  },
   component: ContentPage,
 });
 

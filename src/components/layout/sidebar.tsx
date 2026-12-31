@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { cn } from "cn";
-import { companiesQuery } from "@/api/companies";
+import { pendingCompaniesQuery } from "@/api/companies";
 import { can, type User } from "@/auth";
 import { Hint } from "@/components/ui/tooltip";
 import { findNavPage, visibleNavigation } from "./navigation";
@@ -24,7 +24,7 @@ const usePage = () => findNavPage(useLocation({ select: (location) => location.p
 export function usePendingCompanies(user: User | null) {
   return (
     useQuery({
-      ...companiesQuery({ status: "pending_review" }),
+      ...pendingCompaniesQuery,
       enabled: can(user, "approvals"),
     }).data?.total ?? 0
   );

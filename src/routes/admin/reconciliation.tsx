@@ -18,12 +18,26 @@ import { Button } from "@/components/ui/button";
 import { differenceKinds } from "@/features/money/words";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+/** The last seven days unless chosen. */
+function datesOf(search: z.infer<typeof pageSearch>) {
+  const to = search.to ?? today();
+  return { from: search.from ?? addDays(to, -6), to };
+}
+const pageQuery = (search: z.infer<typeof pageSearch>) => reconciliationQuery(datesOf(search));
 
 export const Route = createFileRoute("/admin/reconciliation")({
-  validateSearch: z.object({
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("reconciliation", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: ReconciliationPage,
 });
 
@@ -34,10 +48,9 @@ const amount = (value: Money | null) =>
 function ReconciliationPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const to = search.to ?? today();
-  const from = search.from ?? addDays(to, -6);
+  const { from, to } = datesOf(search);
   const query = useQuery({
-    ...reconciliationQuery({ from, to }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const [open, setOpen] = useState<Difference>();

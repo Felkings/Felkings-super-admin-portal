@@ -14,8 +14,15 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { lastLogin } from "@/features/staff/last-login";
 import { StaffDialog } from "@/features/staff/staff-dialog";
+import { opening } from "@/lib/opening";
 
-export const Route = createFileRoute("/admin/staff")({ component: StaffPage });
+export const Route = createFileRoute("/admin/staff")({
+  beforeLoad: ({ context: { queryClient }, cause }) => {
+    if (!opening("staff", cause)) return;
+    queryClient.prefetchQuery(staffQuery);
+  },
+  component: StaffPage,
+});
 
 const confirmations = {
   resetTwoFactor: (user: StaffUser): Confirmation => ({

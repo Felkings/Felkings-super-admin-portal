@@ -1,6 +1,6 @@
 import { CircleCheck, CirclePause, CircleX } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import type { FleetStatus, Suspension } from "@/api/fleet";
 import { can, useSession } from "@/auth";
 import { type Confirmation, ConfirmDialog } from "@/components/dialogs/confirm-dialog";
@@ -15,15 +15,9 @@ import { Pager } from "@/components/lists/pager";
 import { RowMenu } from "@/components/lists/row-menu";
 import { Chip } from "@/components/status/chip";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { listSearch } from "@/lib/list-search";
 import { paperFilters } from "./documents";
+import type { fleetSearch } from "./search";
 
-export const fleetSearch = {
-  ...listSearch,
-  company: z.string().optional().catch(undefined),
-  status: z.enum(["active", "inactive", "suspended"]).optional().catch(undefined),
-  documents: z.enum(["valid", "expiring", "expired", "missing"]).optional().catch(undefined),
-};
 type Filters = Omit<z.infer<z.ZodObject<typeof fleetSearch>>, "trail">;
 
 const statuses = {

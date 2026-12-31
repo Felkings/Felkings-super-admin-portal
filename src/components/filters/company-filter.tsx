@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { companiesQuery } from "@/api/companies";
+import { allCompaniesQuery } from "@/api/companies";
 import { FilterSelect } from "@/components/filters/filter-select";
-
-const allCompanies = { ...companiesQuery({ limit: 100 }), staleTime: 60_000 };
 
 /** For records that carry only a company's id. */
 export function useCompanyName() {
-  const companies = useQuery(allCompanies).data?.items;
+  const companies = useQuery(allCompaniesQuery).data?.items;
   return (id: string) => companies?.find((company) => company.id === id)?.name ?? id;
 }
 
@@ -17,7 +15,7 @@ interface CompanyFilterProps {
 
 /** Companies that have, or had, trips. */
 export function CompanyFilter({ value, onChange }: CompanyFilterProps) {
-  const companies = useQuery(allCompanies).data?.items;
+  const companies = useQuery(allCompaniesQuery).data?.items;
   return (
     <FilterSelect
       label="Company"

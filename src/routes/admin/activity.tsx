@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { type ActivityEntry, activityParams, activityQuery } from "@/api/activity";
+import { allCompaniesQuery } from "@/api/companies";
 import { staffQuery } from "@/api/staff";
 import { CompanyFilter } from "@/components/filters/company-filter";
 import { DateRange } from "@/components/filters/date-range";
@@ -17,15 +18,33 @@ import { actionName, changes, targetLink } from "@/features/activity/words";
 import { sentence } from "@/features/bookings/words";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  trail: listSearch.trail,
+  user: z.string().optional().catch(undefined),
+  company: z.string().optional().catch(undefined),
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+const paramsOf = ({ user, company, from, to }: z.infer<typeof pageSearch>) => ({
+  userId: user,
+  companyId: company,
+  from,
+  to,
+});
+const pageQuery = (search: z.infer<typeof pageSearch>) =>
+  activityQuery({ ...paramsOf(search), cursor: search.trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/activity")({
-  validateSearch: z.object({
-    trail: listSearch.trail,
-    user: z.string().optional().catch(undefined),
-    company: z.string().optional().catch(undefined),
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("activity", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+    queryClient.prefetchQuery(staffQuery);
+  },
   component: ActivityPage,
 });
 
@@ -68,17 +87,13 @@ const columns: Column<ActivityEntry>[] = [
 ];
 
 function ActivityPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
   const staff = useQuery(staffQuery).data ?? [];
-  const params = {
-    userId: filters.user,
-    companyId: filters.company,
-    from: filters.from,
-    to: filters.to,
-  };
+  const params = paramsOf(search);
   const query = useQuery({
-    ...activityQuery({ ...params, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const filtered = Object.values(filters).some(Boolean);

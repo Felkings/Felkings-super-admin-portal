@@ -1,18 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BusFront } from "lucide-react";
-import { type Trip, tripsQuery } from "@/api/trips";
+import { type Trip, tripsQuery, tripsUnderWayQuery } from "@/api/trips";
 import { textLink } from "@/components/lists/row-link";
 import { routeName } from "@/features/trips/trip";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { Panel } from "./panel";
 import { progress } from "./progress";
 
-const query = tripsQuery({ status: "in_progress", limit: 4 });
-
 /** Trips under way, each drawn on its route. */
 export function OnTheRoad() {
-  const trips = useQuery({ ...query, refetchInterval: 60_000 });
+  const trips = useQuery({ ...tripsUnderWayQuery, refetchInterval: 60_000 });
   return (
     <Panel
       title="On the road now"

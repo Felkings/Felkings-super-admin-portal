@@ -17,12 +17,21 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { mapLink, placed } from "@/features/stations/coordinates";
 import { StationDialog } from "@/features/stations/station-dialog";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  search: listSearch.search,
+  status: z.enum(["active", "inactive"]).optional().catch(undefined),
+});
+
+const pageQuery = (filters: z.infer<typeof pageSearch>) => stationsQuery(filters);
 
 export const Route = createFileRoute("/admin/stations")({
-  validateSearch: z.object({
-    search: listSearch.search,
-    status: z.enum(["active", "inactive"]).optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("stations", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: StationsPage,
 });
 
@@ -49,7 +58,7 @@ function hideOrShow(station: Station): Confirmation {
 function StationsPage() {
   const filters = Route.useSearch();
   const navigate = Route.useNavigate();
-  const query = useQuery({ ...stationsQuery(filters), placeholderData: keepPreviousData });
+  const query = useQuery({ ...pageQuery(filters), placeholderData: keepPreviousData });
   const [editing, setEditing] = useState<Station | "new">();
   const [confirmation, setConfirmation] = useState<Confirmation>();
 

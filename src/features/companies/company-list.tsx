@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { type Company, type CompanyFilters, companiesQuery } from "@/api/companies";
+import { type Company, type CompanyFilters, companyListQuery } from "@/api/companies";
 import type { Column } from "@/components/lists/data-table";
 import { ListCard } from "@/components/lists/list-card";
 import { Pager } from "@/components/lists/pager";
@@ -76,7 +76,7 @@ interface CompanyListProps {
 
 export function CompanyList({ filters, trail, onTrail, empty }: CompanyListProps) {
   const query = useQuery({
-    ...companiesQuery({ ...filters, limit: 10, cursor: trail.at(-1) }),
+    ...companyListQuery({ ...filters, cursor: trail.at(-1) }),
     placeholderData: keepPreviousData,
   });
   return (

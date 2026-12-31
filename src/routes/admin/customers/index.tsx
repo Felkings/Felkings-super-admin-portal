@@ -13,13 +13,23 @@ import { rowLink } from "@/components/lists/row-link";
 import { CustomerStatusChip } from "@/features/customers/customer";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
+const pageSearch = z.object({
+  ...listSearch,
+  status: z.enum(["active", "suspended", "blocked"]).optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, ...filters }: z.infer<typeof pageSearch>) =>
+  customersQuery({ ...filters, cursor: trail?.at(-1) });
+
 export const Route = createFileRoute("/admin/customers/")({
-  validateSearch: z.object({
-    ...listSearch,
-    status: z.enum(["active", "suspended", "blocked"]).optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("customers", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: CustomersPage,
 });
 
@@ -45,11 +55,12 @@ const columns: Column<Customer>[] = [
 ];
 
 function CustomersPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
   const filtered = Boolean(filters.search || filters.status);
   const query = useQuery({
-    ...customersQuery({ ...filters, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const filter = (change: Partial<typeof filters>) =>
