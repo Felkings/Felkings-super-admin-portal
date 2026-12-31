@@ -7,7 +7,9 @@ import { z } from "zod";
 import {
   contentQuery,
   type Faq,
+  type LegalPage,
   type LegalText,
+  legalNames,
   updateFaqs,
   updateLegalText,
 } from "@/api/settings";
@@ -29,8 +31,6 @@ export const Route = createFileRoute("/admin/content")({
   }),
   component: ContentPage,
 });
-
-const legalNames = { terms: "Terms", privacy: "Privacy policy" } as const;
 
 function ContentPage() {
   const { page = "faqs" } = Route.useSearch();
@@ -71,7 +71,7 @@ function ContentPage() {
   );
 }
 
-function LegalEditor({ page, text }: { page: "terms" | "privacy"; text: LegalText }) {
+function LegalEditor({ page, text }: { page: LegalPage; text: LegalText }) {
   const [body, setBody] = useState(text.body);
   const [confirming, setConfirming] = useState(false);
   const changed = body !== text.body;
@@ -87,7 +87,11 @@ function LegalEditor({ page, text }: { page: "terms" | "privacy"; text: LegalTex
         label={name}
         rows={18}
         className="leading-relaxed"
-        hint={`Version ${text.version}, saved ${formatDate(text.updatedAt, "time")}. Old versions are kept.`}
+        hint={
+          text.updatedAt
+            ? `Version ${text.version}, saved ${formatDate(text.updatedAt, "time")}. Old versions are kept.`
+            : "Nothing written yet. The app shows this once you save it."
+        }
         value={body}
         onChange={(event) => setBody(event.target.value)}
       />
@@ -107,7 +111,7 @@ function LegalEditor({ page, text }: { page: "terms" | "privacy"; text: LegalTex
             title: `Save version ${text.version + 1}?`,
             text: "Everyone sees the new text the next time they open the app.",
             submitLabel: "Save new version",
-            run: () => updateLegalText(page, body),
+            run: () => updateLegalText(page, { title: text.title, body }),
             done: "The new version is saved.",
           }}
           refresh={["content"]}

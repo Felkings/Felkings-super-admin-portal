@@ -1,0 +1,288 @@
+// The backend's own shapes, from its OpenAPI file. The sample server mostly uses the contract's.
+import { QueryClient } from "@tanstack/react-query";
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { samplePassword, session } from "@/auth";
+import { createHandlers } from "@/mocks/handlers";
+import { activityQuery } from "./activity";
+import {
+  changeCompanyStatus,
+  companiesQuery,
+  companyQuery,
+  updateCompany,
+  updateCompanyUser,
+} from "./companies";
+import { setCompanyCommission } from "./finance";
+import { busesQuery, crewQuery, suspendBus } from "./fleet";
+import { submitInvite } from "./invites";
+import { contentQuery, settingsQuery, updateFaqs, updateLegalText } from "./settings";
+import { staffQuery, updateStaff } from "./staff";
+import { createStation, stationsQuery } from "./stations";
+
+const server = setupServer();
+beforeAll(() => server.listen());
+beforeEach(async () => {
+  server.resetHandlers(...createHandlers());
+  await session.login("admin@felkings.test", samplePassword);
+});
+afterEach(async () => {
+  await session.logout().catch(() => undefined);
+});
+afterAll(() => server.close());
+
+type Method = "get" | "post" | "put" | "patch";
+/** Answers one address, and keeps what was sent to it. */
+function answer(method: Method, path: string, reply: unknown, status = 200) {
+  const sent: { url?: URL; body?: unknown } = {};
+  server.use(
+    http[method](`/v1${path}`, async ({ request }) => {
+      sent.url = new URL(request.url);
+      const text = await request.text();
+      sent.body = text ? JSON.parse(text) : undefined;
+      return status === 204
+        ? new HttpResponse(null, { status })
+        : HttpResponse.json(reply as object, { status });
+    }),
+  );
+  return sent;
+}
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+const company = {
+  id: "c1",
+  name: "VIP",
+  initials: "V",
+  status: "active",
+  statusReason: "",
+  legalName: "VIP Ltd",
+  registrationNumber: "CS1",
+  phone: "+233301234567",
+  email: "info@vip.example",
+  address: "Accra",
+  commissionPercent: "7.50",
+  paystackSubaccountCode: "",
+  ratingAverage: null,
+  ratingCount: 0,
+  createdAt: "2026-12-01T00:00:00Z",
+};
+const bus = {
+  id: "b1",
+  registration: "GT 1204-21",
+  make: "Yutong",
+  model: "ZK6122",
+  year: 2021,
+  status: "active",
+  statusReason: "",
+  companyId: "c1",
+  companyName: "VIP",
+  createdAt: "2026-12-01T00:00:00Z",
+};
+
+it("reads companies as a bare list, without owner, documents or counts", async () => {
+  answer("get", "/admin/companies", [company, { ...company, id: "c2", commissionPercent: null }]);
+  const page = await client().fetchQuery(companiesQuery({}));
+  expect(page.total).toBe(2);
+  expect(page.items[0]?.commission).toEqual({ percent: 7.5, usesDefault: false });
+  expect(page.items[1]?.commission?.usesDefault).toBe(true);
+  answer("get", "/admin/companies/c1", company);
+  const one = await client().fetchQuery(companyQuery("c1"));
+  expect(one.documents).toBeUndefined();
+});
+
+it("sends a company's new status, commission and user action", async () => {
+  const status = answer("post", "/admin/companies/c1/status", company);
+  await changeCompanyStatus("c1", { action: "approve" });
+  expect(status.body).toMatchObject({ status: "active" });
+  const rate = answer("put", "/admin/companies/c1/commission", company);
+  await setCompanyCommission("c1", { percent: 7.5 });
+  expect(rate.body).toMatchObject({ commissionPercent: "7.50" });
+  const action = answer("post", "/admin/companies/c1/users/u1/actions", null, 204);
+  await updateCompanyUser("c1", "u1", "deactivate");
+  expect(action.body).toMatchObject({ action: "deactivate" });
+});
+
+it("says so when the server drops part of a change", async () => {
+  answer("patch", "/admin/companies/c1", company);
+  await expect(updateCompany("c1", { legalName: "New Ltd" })).rejects.toMatchObject({
+    code: "not_saved",
+  });
+  await expect(
+    updateCompany("c1", { documents: [{ type: "operating_licence", fileId: "f" }] }),
+  ).rejects.toMatchObject({ code: "not_saved" });
+  await expect(updateCompany("c1", { name: "VIP" })).resolves.toMatchObject({ name: "VIP" });
+  answer("post", "/admin/buses/b1/suspend", { ...bus, status: "suspended" });
+  await expect(suspendBus("b1", { suspended: false })).rejects.toMatchObject({ code: "not_saved" });
+  await expect(suspendBus("b1", { suspended: true, reason: "Brakes" })).resolves.toMatchObject({
+    company: { id: "c1", name: "VIP" },
+  });
+});
+
+it("reads buses, and refuses results of an ignored filter", async () => {
+  answer("get", "/admin/buses", { items: [bus], total: 1, next: "http://api/v1/x?cursor=abc" });
+  const page = await client().fetchQuery(busesQuery({ search: "gt1204" }));
+  expect(page.items[0]).toMatchObject({ registrationNumber: "GT 1204-21", company: { id: "c1" } });
+  expect(page.nextCursor).toBe("abc");
+  for (const filters of [{ search: "volvo" }, { documents: "expired" as const }]) {
+    await expect(client().fetchQuery(busesQuery(filters))).rejects.toMatchObject({
+      code: "not_filtered",
+    });
+  }
+});
+
+it("filters crew the backend's way", async () => {
+  const member = {
+    id: "w1",
+    name: "Yaw Darko",
+    phone: "+233241234567",
+    role: "driver",
+    status: "active",
+    deactivationReason: "",
+    companyId: "c1",
+    companyName: "VIP",
+  };
+  const sent = answer("get", "/admin/crew", { items: [member], total: 1 });
+  await client().fetchQuery(crewQuery({ status: "active", search: "024 123" }));
+  expect(sent.url?.searchParams.get("isActive")).toBe("true");
+  await expect(client().fetchQuery(crewQuery({ status: "suspended" }))).rejects.toMatchObject({
+    code: "not_filtered",
+  });
+  expect(sent.url?.searchParams.get("isActive")).toBe("false");
+});
+
+it("reads staff, and notices a role that wasn't saved", async () => {
+  const person = {
+    id: "p1",
+    name: "Esi",
+    email: "esi@example.com",
+    role: "support_agent",
+    status: "active",
+    twoFactorEnabled: false,
+    lastSeenAt: null,
+    createdAt: "2026-12-01T00:00:00Z",
+  };
+  answer("get", "/admin/users", [person]);
+  expect((await client().fetchQuery(staffQuery))[0]?.lastLoginAt).toBeNull();
+  answer("patch", "/admin/users/p1", person);
+  await expect(updateStaff("p1", { role: "super_admin" })).rejects.toMatchObject({
+    code: "not_saved",
+  });
+});
+
+it("reads and sends station positions as decimals in text", async () => {
+  const station = {
+    id: "accra-circle",
+    slug: "accra-circle",
+    name: "Circle",
+    city: "Accra",
+    region: "",
+    address: "",
+    latitude: "5.571100",
+    longitude: null,
+    status: "active",
+    createdAt: "2026-12-01T00:00:00Z",
+  };
+  answer("get", "/admin/stations", { items: [station] });
+  const [first] = await client().fetchQuery(stationsQuery({}));
+  expect(first).toMatchObject({ latitude: 5.5711, longitude: null });
+  const sent = answer("post", "/admin/stations", station);
+  await createStation({ city: "Accra", name: "Circle", latitude: 5.57112345, longitude: -0.2131 });
+  expect(sent.body).toMatchObject({ latitude: "5.571123", longitude: "-0.213100" });
+});
+
+it("treats unwritten terms as empty, and saves terms and FAQs at their own addresses", async () => {
+  answer("get", "/admin/content/terms", { code: "not_found", message: "Not found." }, 404);
+  answer("get", "/admin/faqs", []);
+  const content = await client().fetchQuery(contentQuery);
+  expect(content.terms).toEqual({ version: 0, body: "", updatedAt: null });
+  const page = answer("put", "/admin/content/terms", {});
+  await updateLegalText("terms", { title: undefined, body: "Be kind." });
+  expect(page.body).toEqual({ title: "Terms", body: "Be kind.", isPublished: true });
+  const faqs = answer("put", "/admin/faqs", []);
+  await updateFaqs([{ question: "Q", answer: "A", audience: "app" }]);
+  expect(faqs.body).toEqual({
+    faqs: [{ question: "Q", answer: "A", audience: "app", isPublished: true }],
+  });
+});
+
+it("reads the backend's settings", async () => {
+  answer("get", "/admin/settings", {
+    appMinVersionIos: "",
+    appMinVersionAndroid: "",
+    maintenanceMode: false,
+    maintenanceMessage: "",
+    paystackFeeCapPesewas: null,
+    paystackFeePercent: "0.0195",
+    paystackLocalFeeFlatPesewas: 0,
+    defaultCommissionPercent: "8.00",
+    maxSeatsPerBooking: 6,
+    seatHoldMinutes: 10,
+    cancellationCutoffHours: 2,
+    updatedAt: "2026-12-01T00:00:00Z",
+  });
+  const settings = await client().fetchQuery(settingsQuery);
+  expect(settings.maxSeatsPerBooking).toBe(6);
+  expect(settings.refundApproval).toBeUndefined();
+});
+
+it("reads the activity log, even with entries inside lists", async () => {
+  const entry = {
+    id: "a1",
+    createdAt: "2026-12-01T00:00:00Z",
+    actorType: "portal_user",
+    actorId: "p1",
+    actorName: "Esi",
+    action: "bus.suspend",
+    targetType: "Bus",
+    targetId: "b1",
+    ipAddress: null,
+    companyId: null,
+    extra: { reason: "Brakes" },
+  };
+  const sent = answer("get", "/admin/activity", { items: [[entry]], total: 1 });
+  const page = await client().fetchQuery(activityQuery({ from: "2026-12-01" }));
+  expect(page.items[0]).toMatchObject({
+    user: { name: "Esi" },
+    target: { type: "bus", id: "b1" },
+    after: { reason: "Brakes" },
+  });
+  expect(sent.url?.searchParams.get("dateFrom")).toBe("2026-12-01");
+  await expect(client().fetchQuery(activityQuery({ userId: "p2" }))).rejects.toMatchObject({
+    code: "not_filtered",
+  });
+});
+
+it("sends invitation details to the submit address", async () => {
+  const sent = answer("post", "/company-invites/t1/submit", null, 204);
+  await submitInvite("t1", {
+    legalName: "VIP Ltd",
+    registrationNumber: "CS1",
+    phone: "+233301234567",
+    address: "Accra",
+    documents: [],
+  });
+  expect(sent.body).toMatchObject({ legalName: "VIP Ltd" });
+});
+
+it("logs in with only tokens after two-factor, and still refuses companies", async () => {
+  await session.logout();
+  answer("post", "/portal/auth/two-factor", { accessToken: "a", refreshToken: "r" });
+  answer("get", "/portal/me", { id: "p9", name: "Ama", role: "super_admin" });
+  await session.login("secure@felkings.test", samplePassword);
+  await session.twoFactor("0b8f0a4e-1111-4222-8333-444455556666", "123456");
+  expect(session.getUser()).toEqual({
+    id: "p9",
+    name: "Ama",
+    role: "super_admin",
+    email: "secure@felkings.test",
+    twoFactorEnabled: true,
+  });
+  answer("post", "/portal/auth/logout", null, 204);
+  await session.logout();
+  answer("get", "/portal/me", { id: "p9", name: "Ama", role: "company_owner" });
+  await session.login("secure@felkings.test", samplePassword);
+  await expect(
+    session.twoFactor("0b8f0a4e-1111-4222-8333-444455556666", "123456"),
+  ).rejects.toMatchObject({ code: "portal_not_allowed" });
+  expect(session.getUser()).toBeNull();
+});

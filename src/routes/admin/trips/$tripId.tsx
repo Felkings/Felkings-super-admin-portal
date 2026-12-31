@@ -130,7 +130,7 @@ function TripView({ trip }: { trip: TripDetails }) {
                 ),
               ],
               ["Boarding staff", trip.staff.map(({ name }) => name).join(", ") || "None"],
-              ["Fare", formatMoney(trip.fare)],
+              ["Fare", trip.fare && formatMoney(trip.fare)],
             ]}
           />
         </Card>
@@ -139,36 +139,41 @@ function TripView({ trip }: { trip: TripDetails }) {
   );
 }
 
-function Stop({ label, city, at }: { label: string; city: string; at: string }) {
+function Stop({ label, city, at }: { label: string; city: string; at: string | null | undefined }) {
   return (
     <div className="min-w-0">
       <p className="text-muted-foreground text-xs">{label}</p>
       <p className="mt-1 font-semibold text-lg">{city}</p>
-      <p className="text-muted-foreground">{formatDate(at, "time")}</p>
+      <p className="text-muted-foreground">{at ? formatDate(at, "time") : "Time not known"}</p>
     </div>
   );
 }
 
 function Seats({ trip }: { trip: TripDetails }) {
   const { sold, held, blocked, capacity, boarded, status } = trip;
-  const free = Math.max(0, capacity - sold - held - blocked);
+  const free = Math.max(0, (capacity ?? 0) - sold - held - blocked);
   return (
     <Card title="Seats">
       <div className="px-5 pt-1 pb-6">
         <p className="font-bold text-2xl tabular-nums tracking-tight">
           {sold}{" "}
-          <span className="font-normal text-base text-muted-foreground">of {capacity} sold</span>
+          <span className="font-normal text-base text-muted-foreground">
+            {capacity ? `of ${capacity} sold` : "sold"}
+          </span>
         </p>
         <div aria-hidden className="mt-3 h-2.5 overflow-hidden rounded-full bg-muted">
           <div
             className="grow-bar h-full rounded-full bg-primary"
-            style={{ width: `${Math.min(100, (sold / capacity) * 100)}%` }}
+            style={{ width: `${capacity ? Math.min(100, (sold / capacity) * 100) : 0}%` }}
           />
         </div>
         <p className="mt-3 text-muted-foreground">
-          {free} free{held > 0 && `, ${held} being paid for`}
+          {capacity ? `${free} free` : "Free seats not known"}
+          {held > 0 && `, ${held} being paid for`}
           {blocked > 0 && `, ${blocked} kept back by the company`}.
-          {(status === "in_progress" || status === "completed") && ` ${boarded} boarded.`}
+          {boarded !== undefined &&
+            (status === "in_progress" || status === "completed") &&
+            ` ${boarded} boarded.`}
         </p>
       </div>
     </Card>

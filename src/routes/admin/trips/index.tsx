@@ -55,7 +55,10 @@ const columns: Column<Trip>[] = [
       </span>
     ),
   },
-  { header: "Seats sold", cell: (trip) => `${trip.sold} of ${trip.capacity}` },
+  {
+    header: "Seats sold",
+    cell: (trip) => (trip.capacity ? `${trip.sold} of ${trip.capacity}` : trip.sold),
+  },
   {
     header: "Status",
     cell: (trip) => {

@@ -58,7 +58,7 @@ function PayoutView({ payout }: { payout: PayoutDetails }) {
 
   return (
     <Page
-      title={company.name}
+      title={company?.name ?? "Payout"}
       above={<BackLink to="/admin/payouts">Payouts</BackLink>}
       description={
         <span className="flex flex-wrap items-center gap-2.5">
@@ -70,7 +70,7 @@ function PayoutView({ payout }: { payout: PayoutDetails }) {
           <ExportMenu
             path={`/admin/payouts/${payout.id}`}
             filters={{}}
-            name={`payout-${company.id}-${payout.periodTo}`}
+            name={`payout-${company?.id ?? payout.id}-${payout.periodTo}`}
           />
           {!paid && <Button onClick={() => setCompleting(true)}>Mark as paid</Button>}
         </>
@@ -144,7 +144,7 @@ function CompleteDialog({ payout, onClose }: { payout: PayoutDetails; onClose: (
       return completePayout(payout.id, body, keyFor(body));
     },
     onSuccess: () => {
-      toast.success(`${payout.company.name} is marked as paid.`);
+      toast.success(`${payout.company?.name ?? "the company"} is marked as paid.`);
       onClose();
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["payouts"] }),
@@ -153,7 +153,7 @@ function CompleteDialog({ payout, onClose }: { payout: PayoutDetails; onClose: (
   return (
     <FormDialog
       title={`Did you send ${formatMoney(payout.net)}?`}
-      description={`Only do this after the transfer to ${payout.company.name}. It sends no money, tells the company it's paid, and can't be undone.`}
+      description={`Only do this after the transfer to ${payout.company?.name ?? "the company"}. It sends no money, tells the company it's paid, and can't be undone.`}
       submitLabel="Mark as paid"
       busy={save.isPending}
       error={save.error}

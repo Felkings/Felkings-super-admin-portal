@@ -12,7 +12,10 @@ import { requiredText } from "@/features/companies/fields";
 
 export const audiences: Record<string, string> = {
   customer: "Customers",
-  crew: "Drivers and boarding staff",
+  app: "Everyone in the app",
+  portal: "Bus companies",
+  both: "The app and bus companies",
+  all: "Everyone",
 };
 
 const faqForm = z.object({
@@ -38,7 +41,7 @@ export function FaqDialog({ faq, faqs, onClose }: FaqDialogProps) {
     mutationFn: (values: z.infer<typeof faqForm>) =>
       updateFaqs(
         faq
-          ? faqs.map((entry) => (entry.id === faq.id ? { ...values, id: faq.id } : entry))
+          ? faqs.map((entry) => (entry.id === faq.id ? { ...entry, ...values } : entry))
           : [...faqs, values],
       ),
     onSuccess: () => {

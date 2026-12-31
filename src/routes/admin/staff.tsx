@@ -12,19 +12,12 @@ import { RowMenu } from "@/components/lists/row-menu";
 import { UserStatus } from "@/components/status/user-status";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { lastLogin } from "@/features/staff/last-login";
 import { StaffDialog } from "@/features/staff/staff-dialog";
-import { formatDate } from "@/lib/dates";
 
 export const Route = createFileRoute("/admin/staff")({ component: StaffPage });
 
 const confirmations = {
-  resend: (user: StaffUser): Confirmation => ({
-    title: `Send ${user.name} a new invitation?`,
-    text: `We'll email ${user.email} a new link to set a password.`,
-    submitLabel: "Send invitation",
-    run: () => updateStaff(user.id, { resendInvite: true }),
-    done: `An invitation was sent to ${user.email}.`,
-  }),
   resetTwoFactor: (user: StaffUser): Confirmation => ({
     title: `Reset ${user.name}'s two-factor login?`,
     text: "For a lost phone. Make sure it's really them asking: until they set it up again, their password alone logs them in.",
@@ -79,7 +72,7 @@ function StaffPage() {
     { header: "Two-factor", cell: (user) => (user.twoFactorEnabled ? "On" : "Off") },
     {
       header: "Last login",
-      cell: (user) => (user.lastLoginAt ? formatDate(user.lastLoginAt, "time") : "Never"),
+      cell: (user) => lastLogin(user),
     },
     {
       header: "Actions",
@@ -93,9 +86,6 @@ function StaffPage() {
           user.id !== me?.id && (
             <RowMenu label={`Actions for ${user.name}`}>
               <DropdownMenuItem onSelect={() => setEditing(user)}>Edit</DropdownMenuItem>
-              {user.status === "invited" && (
-                <DropdownMenuItem onSelect={ask("resend")}>Resend invitation</DropdownMenuItem>
-              )}
               {user.twoFactorEnabled && (
                 <DropdownMenuItem onSelect={ask("resetTwoFactor")}>
                   Reset two-factor

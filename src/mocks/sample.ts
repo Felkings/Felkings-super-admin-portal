@@ -3,15 +3,20 @@ import type { Company } from "@/api/companies";
 import type { StaffUser } from "@/api/staff";
 import type { Station } from "@/api/stations";
 
+/** Samples have everything the portal can show. */
+export type SampleCompany = Company &
+  Required<Pick<Company, "owner" | "documents" | "commission" | "counts">>;
+type SampleStation = Station & { routes: number };
+
 interface CompanyUser extends StaffUser {
   companyId: string;
 }
 
 export interface Sample {
-  companies: Company[];
+  companies: SampleCompany[];
   companyUsers: CompanyUser[];
   staff: StaffUser[];
-  stations: Station[];
+  stations: SampleStation[];
   files: Record<string, { name: string; purpose: string }>;
   nextId: number;
 }
@@ -38,7 +43,7 @@ const reasons: Partial<Record<Company["status"], string>> = {
   suspended: "Operating licence expired.",
 };
 
-function company([id, name, owner, status, buses]: Seed): Company {
+function company([id, name, owner, status, buses]: Seed): SampleCompany {
   const filled = status !== "invited";
   return {
     id,
@@ -119,7 +124,7 @@ function seed(): Sample {
       longitude,
       routes,
       status: "active",
-    })) as Station[],
+    })) as SampleStation[],
     files: {},
     nextId: 1,
   };
@@ -140,7 +145,7 @@ function staff(
     role,
     status,
     twoFactorEnabled,
-    ...(status !== "invited" && { lastLoginAt: "2026-12-27T09:05:00Z" }),
+    lastLoginAt: status === "invited" ? null : "2026-12-27T09:05:00Z",
   };
 }
 

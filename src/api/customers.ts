@@ -1,7 +1,7 @@
 // docs/portal-api.md, section 14.
 import { z } from "zod";
 import { authenticated } from "@/auth";
-import { oneQuery, pagedQuery } from "./paged";
+import { adapted, oneQuery, pagedQuery } from "./paged";
 
 const status = z.enum(["active", "suspended", "blocked"]);
 export type CustomerStatus = z.infer<typeof status>;
@@ -36,6 +36,12 @@ const customerDetails = customer.extend({
   ),
 });
 export type CustomerDetails = z.infer<typeof customerDetails>;
+const customerReply = adapted(
+  (raw) => ({
+    until: raw.until ?? (raw.suspendedUntil ? String(raw.suspendedUntil).slice(0, 10) : null),
+  }),
+  customerDetails,
+);
 
 export interface CustomerFilters {
   search?: string;
@@ -47,9 +53,13 @@ export const customersQuery = (filters: CustomerFilters) =>
   pagedQuery("customers", "/admin/customers", customer, filters);
 
 export const customerQuery = (id: string) =>
-  oneQuery("customers", "/admin/customers", customerDetails, id);
+  oneQuery("customers", "/admin/customers", customerReply, id);
 
 export const changeCustomerStatus = (
   id: string,
   body: { status: CustomerStatus; reason?: string; until?: string },
-) => authenticated(`/admin/customers/${id}/status`, customer, { method: "PUT", body });
+) =>
+  authenticated(`/admin/customers/${id}/status`, z.object({ id: z.string(), status }), {
+    method: "PUT",
+    body,
+  });

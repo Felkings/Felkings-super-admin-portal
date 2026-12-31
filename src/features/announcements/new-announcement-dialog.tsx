@@ -59,8 +59,10 @@ export function NewAnnouncementDialog({ onClose }: { onClose: () => void }) {
       };
       return sendAnnouncement(body, keyFor(body));
     },
-    onSuccess: ({ sendAt }) => {
-      toast.success(sendAt ? "The announcement is scheduled." : "The announcement is on its way.");
+    onSuccess: (_, { when }) => {
+      toast.success(
+        when === "later" ? "The announcement is scheduled." : "The announcement is on its way.",
+      );
       onClose();
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["announcements"] }),

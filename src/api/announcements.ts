@@ -1,7 +1,7 @@
 // docs/portal-api.md, section 16.
 import { z } from "zod";
 import { authenticated } from "@/auth";
-import { pagedQuery } from "./paged";
+import { changed, pagedQuery } from "./paged";
 
 const time = z.iso.datetime({ offset: true });
 const audience = z.enum(["customers", "drivers", "staff", "companies"]);
@@ -35,4 +35,4 @@ export interface NewAnnouncement {
   sendAt?: string;
 }
 export const sendAnnouncement = (body: NewAnnouncement, idempotencyKey: string) =>
-  authenticated("/admin/announcements", announcement, { method: "POST", body, idempotencyKey });
+  authenticated("/admin/announcements", changed, { method: "POST", body, idempotencyKey });

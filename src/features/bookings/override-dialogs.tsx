@@ -66,7 +66,7 @@ export function MoveDialog(props: DialogProps) {
     )
     .map((trip) => ({
       trip,
-      free: trip.capacity - trip.sold - trip.held - trip.blocked,
+      free: (trip.capacity ?? 0) - trip.sold - trip.held - trip.blocked,
     }))
     .filter(({ free }) => free >= booking.passengers.length)
     .slice(0, 8);

@@ -1,15 +1,15 @@
 // docs/portal-api.md, section 13. Public: the token in the emailed link is the key.
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
-import { empty, request } from "./client";
+import { request } from "./client";
 import type { Company, DocumentInput } from "./companies";
 import { fileForm, uploadedFile } from "./files";
-import { optionalText } from "./paged";
+import { adapted, optionalText } from "./paged";
 
-const invite = z.object({
+const details = z.object({
   name: z.string(),
-  ownerName: z.string(),
-  ownerEmail: z.string(),
+  ownerName: optionalText,
+  ownerEmail: optionalText,
   legalName: optionalText,
   registrationNumber: optionalText,
   phone: optionalText,
@@ -17,7 +17,8 @@ const invite = z.object({
   /** Why the last details were refused. */
   reason: optionalText,
 });
-export type Invite = z.infer<typeof invite>;
+export type Invite = z.infer<typeof details>;
+const invite = adapted((raw) => ({ reason: raw.reason ?? raw.statusReason }), details);
 
 export interface InviteDetails {
   legalName: string;
@@ -49,4 +50,4 @@ export const uploadInviteFile = (token: string, file: File) =>
   });
 
 export const submitInvite = (token: string, body: InviteDetails) =>
-  request(path(token), empty, { method: "POST", body });
+  request(`${path(token)}/submit`, z.unknown(), { method: "POST", body });

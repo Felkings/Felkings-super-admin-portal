@@ -1,7 +1,7 @@
 // docs/portal-api.md, sections 9 and 14.
 import { z } from "zod";
 import { money } from "./client";
-import { named, oneQuery, pagedQuery } from "./paged";
+import { adapted, companyOf, named, oneQuery, pagedQuery } from "./paged";
 
 const status = z.enum(["scheduled", "in_progress", "completed", "cancelled"]);
 export type TripStatus = z.infer<typeof status>;
@@ -13,17 +13,17 @@ const trip = z.object({
   route: z.object({ id: z.string(), origin: z.string(), destination: z.string() }),
   /** After a delay these are the new times. The timetable is inside `delay`. */
   departsAt: time,
-  arrivesAt: time,
+  arrivesAt: time.nullish(),
   status,
   bus: z.object({ id: z.string(), registrationNumber: z.string(), busType: z.string() }).nullish(),
   driver: named.extend({ phone: z.string() }).nullish(),
   staff: z.array(named),
-  fare: money,
-  capacity: z.int(),
+  fare: money.nullish(),
+  capacity: z.int().nullish(),
   sold: z.int(),
   held: z.int(),
   blocked: z.int(),
-  boarded: z.int(),
+  boarded: z.int().optional(),
   openReports: z.int(),
   delay: z
     .object({
@@ -31,7 +31,7 @@ const trip = z.object({
       reason: z.string().nullish(),
       leaving: z.boolean(),
       departsAt: time,
-      arrivesAt: time,
+      arrivesAt: time.nullish(),
     })
     .nullish(),
   startedAt: time.nullish(),
@@ -49,6 +49,10 @@ const report = z.object({
   createdAt: time,
   status: z.enum(["open", "closed"]),
 });
+const people = (raw: Record<string, unknown>) => ({
+  ...companyOf(raw),
+  staff: Array.isArray(raw.staff) ? raw.staff : [],
+});
 // The contract says a trip has its driver reports, but not under which name.
 const tripDetails = trip.extend({ reports: z.array(report).default([]) });
 export type TripDetails = z.infer<typeof tripDetails>;
@@ -65,6 +69,7 @@ export interface TripFilters {
 }
 
 export const tripsQuery = (filters: TripFilters) =>
-  pagedQuery("trips", "/admin/trips", trip, filters);
+  pagedQuery("trips", "/admin/trips", adapted(people, trip), filters);
 
-export const tripQuery = (id: string) => oneQuery("trips", "/admin/trips", tripDetails, id);
+export const tripQuery = (id: string) =>
+  oneQuery("trips", "/admin/trips", adapted(people, tripDetails), id);

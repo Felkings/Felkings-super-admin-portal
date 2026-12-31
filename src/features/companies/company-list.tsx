@@ -44,19 +44,26 @@ const columns: Column<Company>[] = [
   },
   {
     header: "Owner",
-    cell: ({ owner }) => (
-      <span>
-        <span className="block">{owner.name}</span>
-        <span className="block text-muted-foreground text-xs">{owner.email}</span>
-      </span>
-    ),
+    cell: ({ owner, email }) =>
+      owner ? (
+        <span>
+          <span className="block">{owner.name}</span>
+          <span className="block text-muted-foreground text-xs">{owner.email}</span>
+        </span>
+      ) : (
+        email || "Not known"
+      ),
   },
   { header: "Status", cell: ({ status }) => <Chip {...companyStatuses[status]} /> },
-  { header: "Buses", numeric: true, cell: ({ counts }) => count.format(counts.buses) },
+  {
+    header: "Buses",
+    numeric: true,
+    cell: ({ counts }) => (counts ? count.format(counts.buses) : "–"),
+  },
   {
     header: "Upcoming trips",
     numeric: true,
-    cell: ({ counts }) => count.format(counts.upcomingTrips),
+    cell: ({ counts }) => (counts ? count.format(counts.upcomingTrips) : "–"),
   },
 ];
 

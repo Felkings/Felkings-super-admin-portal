@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Settings } from "@/api/settings";
 
-export const dayNames: Record<Settings["payoutSchedule"]["day"], string> = {
+export const dayNames: Record<NonNullable<Settings["payoutSchedule"]>["day"], string> = {
   mon: "Monday",
   tue: "Tuesday",
   wed: "Wednesday",
@@ -21,7 +21,7 @@ export const wholeNumber = (min: number, max: number) =>
       `Enter a whole number from ${min} to ${max}.`,
     );
 
-type Rule = Settings["defaultPolicy"]["cancellation"][number];
+type Rule = NonNullable<Settings["defaultPolicy"]>["cancellation"][number];
 const hours = (count: number) => (count === 1 ? "1 hour" : `${count} hours`);
 
 /** The cancellation rules as sentences, the earliest first. */

@@ -7,7 +7,7 @@ import { createStation, type Station, updateStation } from "@/api/stations";
 import { FormDialog } from "@/components/dialogs/form-dialog";
 import { TextField } from "@/components/forms/text-field";
 import { requiredText } from "@/features/companies/fields";
-import { coordinates } from "./coordinates";
+import { coordinates, placed } from "./coordinates";
 
 const stationForm = z.object({
   city: requiredText("Enter the city."),
@@ -23,7 +23,7 @@ export function StationDialog({ station, onClose }: { station?: Station; onClose
     defaultValues: {
       city: station?.city ?? "",
       name: station?.name ?? "",
-      position: station ? `${station.latitude}, ${station.longitude}` : "",
+      position: station && placed(station) ? `${station.latitude}, ${station.longitude}` : "",
     },
   });
   const save = useMutation({

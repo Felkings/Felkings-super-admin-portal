@@ -12,6 +12,12 @@ export const Route = createFileRoute("/admin/buses")({
   component: BusesPage,
 });
 
+/** "VIP, 36 seats", or "Yutong ZK6122 2021" when that's all the server knows. */
+function busKind({ busType, capacity, make, model, year }: Bus) {
+  const kind = busType || [make, model, year].filter(Boolean).join(" ");
+  return [kind, capacity && `${capacity} seats`].filter(Boolean).join(", ") || "Not known";
+}
+
 const columns: Column<Bus>[] = [
   {
     header: "Bus",
@@ -22,7 +28,7 @@ const columns: Column<Bus>[] = [
       </span>
     ),
   },
-  { header: "Type", cell: (bus) => `${bus.busType}, ${bus.capacity} seats` },
+  { header: "Type", cell: busKind },
   {
     header: "Papers",
     cell: (bus) => <Papers documents={bus.documents} needed={["insurance", "roadworthy"]} />,

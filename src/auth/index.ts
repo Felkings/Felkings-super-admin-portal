@@ -64,10 +64,22 @@ const identity = z.object({
 });
 export type User = z.infer<typeof identity> & { twoFactorEnabled: boolean };
 export type Role = User["role"];
-export const profile = z.object({ user: identity, twoFactorEnabled: z.boolean() });
+/** The person comes inside `user`, or as the reply itself. Then the email or two-factor may be missing. */
+export const profile = z.preprocess(
+  (raw) =>
+    raw && typeof raw === "object" && !("user" in raw)
+      ? { user: raw, twoFactorEnabled: (raw as { twoFactorEnabled?: unknown }).twoFactorEnabled }
+      : raw,
+  z.object({
+    user: identity.extend({ email: z.string().optional(), role: z.string() }),
+    twoFactorEnabled: z.boolean().optional(),
+  }),
+);
+type Profile = z.infer<typeof profile>;
 const tokens = z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1) });
 const challenge = z.object({ twoFactorRequired: z.literal(true), challengeId: z.string() });
-const loginReply = tokens.extend({ user: identity.extend({ role: z.string() }) });
+// A finished two-factor login may bring only the tokens.
+const loginReply = tokens.extend({ user: identity.extend({ role: z.string() }).optional() });
 type Session = {
   user: User;
   tokens: z.infer<typeof tokens>;
@@ -76,6 +88,8 @@ type Session = {
 };
 let current: Session | null = null;
 let generation = 0;
+/** Who is logging in, for a two-factor reply that doesn't say. */
+let challenged = "";
 const listeners = new Set<() => void>();
 function replace(next: Session | null) {
   generation++;
@@ -85,31 +99,38 @@ function replace(next: Session | null) {
 function expired() {
   return new ApiError(401, "session_expired", "Please sign in again.");
 }
-async function signIn(path: string, body: unknown) {
+const notStaff = () =>
+  new ApiError(403, "portal_not_allowed", "This login is for Felkings platform staff only.");
+/** Fills what the server left out with what's already known. */
+function toUser(me: Profile, known: { email: string; twoFactorEnabled: boolean }): User {
+  const person = identity.safeParse({ ...me.user, email: me.user.email ?? known.email });
+  if (!person.success) throw notStaff();
+  return { ...person.data, twoFactorEnabled: me.twoFactorEnabled ?? known.twoFactorEnabled };
+}
+async function signIn(path: string, body: unknown, email: string) {
   replace(null);
   const attempt = generation;
   const reply = await request(path, z.union([challenge, loginReply]), { method: "POST", body });
   if (attempt !== generation) throw expired();
   if ("twoFactorRequired" in reply) return reply;
-  if (!identity.safeParse(reply.user).success)
-    throw new ApiError(
-      403,
-      "portal_not_allowed",
-      "This login is for Felkings platform staff only.",
-    );
+  if (reply.user && !identity.safeParse(reply.user).success) throw notStaff();
   const me = await request("/portal/me", profile, {}, reply.accessToken);
-  if (attempt !== generation || me.user.id !== reply.user.id || me.user.role !== reply.user.role)
-    throw expired();
-  const user = { ...me.user, twoFactorEnabled: me.twoFactorEnabled };
+  const differs = reply.user && (me.user.id !== reply.user.id || me.user.role !== reply.user.role);
+  if (attempt !== generation || differs) throw expired();
+  const user = toUser(me, {
+    email: reply.user?.email ?? email,
+    // Only accounts with two-factor on are asked for a code.
+    twoFactorEnabled: path.endsWith("/two-factor"),
+  });
   replace({ tokens: tokens.parse(reply), user });
   return user;
 }
-export function applyProfile(me: z.infer<typeof profile>) {
+export function applyProfile(me: Profile) {
   if (!current || current.user.id !== me.user.id || current.user.role !== me.user.role) {
     replace(null);
     throw expired();
   }
-  current.user = { ...me.user, twoFactorEnabled: me.twoFactorEnabled };
+  current.user = toUser(me, current.user);
   for (const notify of listeners) notify();
   return current.user;
 }
@@ -128,7 +149,11 @@ async function renew(active: Session) {
     applyProfile(me);
     active.checkProfile = false;
   } catch (error) {
-    if (current === active && error instanceof ApiError && [400, 401, 403].includes(error.status))
+    if (
+      current === active &&
+      error instanceof ApiError &&
+      [400, 401, 403, 422].includes(error.status)
+    )
       replace(null);
     throw error;
   } finally {
@@ -178,9 +203,12 @@ export const session = {
   async restore() {
     return current?.user ?? null;
   },
-  login: (email: string, password: string) => signIn("/portal/auth/login", { email, password }),
+  login(email: string, password: string) {
+    challenged = email;
+    return signIn("/portal/auth/login", { email, password }, email);
+  },
   async twoFactor(challengeId: string, code: string) {
-    const result = await signIn("/portal/auth/two-factor", { challengeId, code });
+    const result = await signIn("/portal/auth/two-factor", { challengeId, code }, challenged);
     if ("twoFactorRequired" in result) throw expired();
     return result;
   },

@@ -1,7 +1,7 @@
 // Buses, crew, trips, bookings, customers and reviews. Changes last until the page is reloaded.
 import { http } from "msw";
 import type { BookingDetails, BookingStatus, Cancellation, Override } from "@/api/bookings";
-import { baseUrl } from "@/api/client";
+import { baseUrl, type Money } from "@/api/client";
 import type { CustomerDetails } from "@/api/customers";
 import type { Bus, CrewMember, Suspension } from "@/api/fleet";
 import type { Review } from "@/api/reviews";
@@ -66,127 +66,146 @@ export function seed() {
   const iso = (time: number) => new Date(time).toISOString();
   const day = today();
 
-  const buses: Bus[] = Array.from({ length: 32 }, (_, i) => {
-    const expired = i === 5;
-    return {
-      id: `bus_${i + 1}`,
-      company: at(companies, i),
-      registrationNumber: `G${at(["T", "R", "E", "N"], i)} ${1204 + i * 173}-${21 + (i % 5)}`,
-      busType: at(["VIP", "Executive", "Standard"], i),
-      capacity: at([36, 45, 50], i),
-      status: i === 9 ? "suspended" : i === 14 ? "inactive" : "active",
-      ...(i === 9 && { statusReason: "Roadworthy certificate expired" }),
-      documents: [
-        { type: "insurance", fileId: `ins_${i}`, expiresOn: addDays(day, 200 + i), state: "valid" },
-        ...(i === 11
-          ? []
-          : [
+  const buses: (Bus & Required<Pick<Bus, "documents" | "busType" | "capacity">>)[] = Array.from(
+    { length: 32 },
+    (_, i) => {
+      const expired = i === 5;
+      return {
+        id: `bus_${i + 1}`,
+        company: at(companies, i),
+        registrationNumber: `G${at(["T", "R", "E", "N"], i)} ${1204 + i * 173}-${21 + (i % 5)}`,
+        busType: at(["VIP", "Executive", "Standard"], i),
+        capacity: at([36, 45, 50], i),
+        status: i === 9 ? "suspended" : i === 14 ? "inactive" : "active",
+        ...(i === 9 && { statusReason: "Roadworthy certificate expired" }),
+        documents: [
+          {
+            type: "insurance",
+            fileId: `ins_${i}`,
+            expiresOn: addDays(day, 200 + i),
+            state: "valid",
+          },
+          ...(i === 11
+            ? []
+            : [
+                {
+                  type: "roadworthy" as const,
+                  fileId: `road_${i}`,
+                  expiresOn: addDays(day, expired ? -12 : i === 2 ? 18 : 150 + i),
+                  state: expired
+                    ? ("expired" as const)
+                    : i === 2
+                      ? ("expiring" as const)
+                      : ("valid" as const),
+                },
+              ]),
+        ],
+      };
+    },
+  );
+
+  const crew: (CrewMember & Required<Pick<CrewMember, "documents">>)[] = Array.from(
+    { length: 28 },
+    (_, i) => {
+      const driver = i % 3 !== 2;
+      const state = i === 4 ? "expired" : i === 7 ? "expiring" : "valid";
+      return {
+        id: `crw_${i + 1}`,
+        company: at(companies, i),
+        role: driver ? "driver" : "staff",
+        name: at(people, i + 5),
+        phone: phone(i + 40),
+        status: i === 12 ? "suspended" : "active",
+        ...(i === 12 && { statusReason: "Dangerous driving reported by passengers" }),
+        ...(driver && {
+          licenceExpiry: addDays(
+            day,
+            state === "expired" ? -5 : state === "expiring" ? 21 : 300 + i,
+          ),
+        }),
+        documents: [
+          ...(driver ? [{ type: "licence" as const, fileId: `lic_${i}`, state } as const] : []),
+          { type: "id", fileId: `id_${i}`, state: "valid" },
+        ],
+        upcomingTrips: i % 5,
+      };
+    },
+  );
+
+  const trips: (TripDetails & { capacity: number; fare: Money })[] = Array.from(
+    { length: 48 },
+    (_, i) => {
+      // Every five hours, from about four days ago to six days ahead.
+      const starts = now + (i - 19) * 5 * HOUR - 2 * HOUR;
+      const { hours, fare, ...route } = at(routes, i);
+      const company = at(companies, i);
+      const bus = buses.filter((entry) => entry.company.id === company.id)[
+        i % 5
+      ] as (typeof buses)[number];
+      const driver = crew.filter(
+        (entry) => entry.company.id === company.id && entry.role === "driver",
+      )[i % 3] as CrewMember;
+      const late = i === 19 || i === 22 ? 60 : 0;
+      const departsAt = starts + late * 60_000;
+      const arrivesAt = departsAt + hours * HOUR;
+      const status =
+        i === 12 || i === 27
+          ? "cancelled"
+          : arrivesAt < Date.now()
+            ? "completed"
+            : departsAt < Date.now()
+              ? "in_progress"
+              : "scheduled";
+      const sold = 12 + ((i * 7) % 20);
+      return {
+        id: `trp_${8800 + i}`,
+        company,
+        route,
+        departsAt: iso(departsAt),
+        arrivesAt: iso(arrivesAt),
+        status,
+        bus:
+          i === 24
+            ? null
+            : { id: bus.id, registrationNumber: bus.registrationNumber, busType: bus.busType },
+        driver: i === 30 ? null : { id: driver.id, name: driver.name, phone: driver.phone },
+        staff: [],
+        fare: ghs(fare),
+        capacity: bus.capacity,
+        sold,
+        held: status === "scheduled" ? i % 3 : 0,
+        blocked: i % 4,
+        boarded: status === "completed" ? sold - 1 : status === "in_progress" ? sold : 0,
+        openReports: late && status !== "completed" ? 1 : 0,
+        ...(late && {
+          delay: {
+            minutes: late,
+            reason: "Traffic",
+            leaving: true,
+            departsAt: iso(starts),
+            arrivesAt: iso(starts + hours * HOUR),
+          },
+        }),
+        ...(status === "in_progress" && {
+          startedAt: iso(departsAt),
+          position: { latitude: 6.1002, longitude: -0.6011, updatedAt: iso(Date.now() - 60_000) },
+        }),
+        ...(status === "completed" && { startedAt: iso(departsAt), endedAt: iso(arrivesAt) }),
+        reports: late
+          ? [
               {
-                type: "roadworthy" as const,
-                fileId: `road_${i}`,
-                expiresOn: addDays(day, expired ? -12 : i === 2 ? 18 : 150 + i),
-                state: expired
-                  ? ("expired" as const)
-                  : i === 2
-                    ? ("expiring" as const)
-                    : ("valid" as const),
+                id: `rep_${i}`,
+                kind: "delay",
+                note: "Heavy traffic leaving the station",
+                reportedBy: { id: driver.id, name: driver.name },
+                createdAt: iso(starts - HOUR),
+                status: status === "completed" ? "closed" : "open",
               },
-            ]),
-      ],
-    };
-  });
-
-  const crew: CrewMember[] = Array.from({ length: 28 }, (_, i) => {
-    const driver = i % 3 !== 2;
-    const state = i === 4 ? "expired" : i === 7 ? "expiring" : "valid";
-    return {
-      id: `crw_${i + 1}`,
-      company: at(companies, i),
-      role: driver ? "driver" : "staff",
-      name: at(people, i + 5),
-      phone: phone(i + 40),
-      status: i === 12 ? "suspended" : "active",
-      ...(i === 12 && { statusReason: "Dangerous driving reported by passengers" }),
-      ...(driver && {
-        licenceExpiry: addDays(day, state === "expired" ? -5 : state === "expiring" ? 21 : 300 + i),
-      }),
-      documents: [
-        ...(driver ? [{ type: "licence" as const, fileId: `lic_${i}`, state } as const] : []),
-        { type: "id", fileId: `id_${i}`, state: "valid" },
-      ],
-      upcomingTrips: i % 5,
-    };
-  });
-
-  const trips: TripDetails[] = Array.from({ length: 48 }, (_, i) => {
-    // Every five hours, from about four days ago to six days ahead.
-    const starts = now + (i - 19) * 5 * HOUR - 2 * HOUR;
-    const { hours, fare, ...route } = at(routes, i);
-    const company = at(companies, i);
-    const bus = buses.filter((entry) => entry.company.id === company.id)[i % 5] as Bus;
-    const driver = crew.filter(
-      (entry) => entry.company.id === company.id && entry.role === "driver",
-    )[i % 3] as CrewMember;
-    const late = i === 19 || i === 22 ? 60 : 0;
-    const departsAt = starts + late * 60_000;
-    const arrivesAt = departsAt + hours * HOUR;
-    const status =
-      i === 12 || i === 27
-        ? "cancelled"
-        : arrivesAt < Date.now()
-          ? "completed"
-          : departsAt < Date.now()
-            ? "in_progress"
-            : "scheduled";
-    const sold = 12 + ((i * 7) % 20);
-    return {
-      id: `trp_${8800 + i}`,
-      company,
-      route,
-      departsAt: iso(departsAt),
-      arrivesAt: iso(arrivesAt),
-      status,
-      bus:
-        i === 24
-          ? null
-          : { id: bus.id, registrationNumber: bus.registrationNumber, busType: bus.busType },
-      driver: i === 30 ? null : { id: driver.id, name: driver.name, phone: driver.phone },
-      staff: [],
-      fare: ghs(fare),
-      capacity: bus.capacity,
-      sold,
-      held: status === "scheduled" ? i % 3 : 0,
-      blocked: i % 4,
-      boarded: status === "completed" ? sold - 1 : status === "in_progress" ? sold : 0,
-      openReports: late && status !== "completed" ? 1 : 0,
-      ...(late && {
-        delay: {
-          minutes: late,
-          reason: "Traffic",
-          leaving: true,
-          departsAt: iso(starts),
-          arrivesAt: iso(starts + hours * HOUR),
-        },
-      }),
-      ...(status === "in_progress" && {
-        startedAt: iso(departsAt),
-        position: { latitude: 6.1002, longitude: -0.6011, updatedAt: iso(Date.now() - 60_000) },
-      }),
-      ...(status === "completed" && { startedAt: iso(departsAt), endedAt: iso(arrivesAt) }),
-      reports: late
-        ? [
-            {
-              id: `rep_${i}`,
-              kind: "delay",
-              note: "Heavy traffic leaving the station",
-              reportedBy: { id: driver.id, name: driver.name },
-              createdAt: iso(starts - HOUR),
-              status: status === "completed" ? "closed" : "open",
-            },
-          ]
-        : [],
-    };
-  });
+            ]
+          : [],
+      };
+    },
+  );
 
   const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const code = (i: number) =>
@@ -302,6 +321,12 @@ export function seed() {
 
   const settings: Settings = {
     seatHoldMinutes: 10,
+    maxSeatsPerBooking: 8,
+    cancellationCutoffHours: 2,
+    maintenanceMode: false,
+    maintenanceMessage: "",
+    appMinVersionIos: "1.0.0",
+    appMinVersionAndroid: "1.0.0",
     defaultPolicy: {
       cancellation: [
         { hoursBefore: 24, refundPercent: 90 },
@@ -341,8 +366,8 @@ export function createOperations(
   }
 
   function suspension<Item extends Bus | CrewMember>(path: string, items: Item[]) {
-    return http.put<{ id: string }, Suspension>(
-      `${baseUrl}/admin/${path}/:id/suspension`,
+    return http.post<{ id: string }, Suspension>(
+      `${baseUrl}/admin/${path}/:id/suspend`,
       async ({ request, params }) => {
         const refused = guard(request, true);
         if (refused) return refused;

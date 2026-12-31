@@ -39,7 +39,7 @@ function InvitePage() {
       }),
   });
   const expired = [invite.error, submit.error].some(
-    (error) => error instanceof ApiError && error.status === 410,
+    (error) => error instanceof ApiError && [404, 410].includes(error.status),
   );
 
   return (
@@ -60,8 +60,8 @@ function InvitePage() {
               </>
             }
           >
-            We'll review them and email {invite.data?.ownerEmail}. Once approved, you'll get a link
-            to set your password.
+            We'll review them and email {invite.data?.ownerEmail ?? "you"}. Once approved, you'll
+            get a link to set your password.
           </Notice>
         ) : expired ? (
           <Notice
@@ -154,7 +154,8 @@ function DetailsForm({ invite, token, busy, error, onSubmit }: DetailsFormProps)
         Welcome, <Accent>{invite.name}</Accent>
       </h1>
       <p className="mt-2 mb-8 text-muted-foreground">
-        {invite.ownerName}, send us your company's details to start selling tickets on Felkings.
+        {invite.ownerName ? `${invite.ownerName}, send` : "Send"} us your company's details to start
+        selling tickets on Felkings.
       </p>
       {invite.reason && (
         <p className="mb-6 flex gap-2.5 surface rounded-2xl px-5 py-4">

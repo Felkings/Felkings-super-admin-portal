@@ -12,7 +12,13 @@ export default defineConfig(({ command, mode }) => {
   // Sample data while developing, and in a build made with VITE_DEMO=true. A real server always wins.
   const env = loadEnv(mode, process.cwd(), "VITE_");
   const sampleData = !env.VITE_API_URL && (command === "serve" || env.VITE_DEMO === "true");
+  // The server doesn't answer browsers on another address (CORS), so with VITE_API_URL=/v1 the
+  // development server passes requests on. Never with sample data, so tests can't reach it.
+  const target = loadEnv(mode, process.cwd(), "API_PROXY_").API_PROXY_TARGET;
+  const live = command === "serve" && env.VITE_API_URL?.startsWith("/");
+  if (live && !target) throw new Error("Set API_PROXY_TARGET in .env.local (see .env.example).");
   return {
+    server: live ? { proxy: { "/v1": { target, changeOrigin: true } } } : undefined,
     define: { __SAMPLE_DATA__: sampleData },
     cacheDir: process.env.VITE_CACHE_DIR,
     // Pages load on demand, so Vite would find their libraries late and reload the page while in use.
@@ -45,6 +51,7 @@ export default defineConfig(({ command, mode }) => {
     },
     test: {
       environment: "jsdom",
+      env: { VITE_API_URL: "" },
       setupFiles: ["./src/test/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
     },

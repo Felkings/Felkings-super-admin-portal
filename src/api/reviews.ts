@@ -1,7 +1,7 @@
 // docs/portal-api.md, sections 10 and 14.
 import { z } from "zod";
 import { authenticated } from "@/auth";
-import { named, pagedQuery } from "./paged";
+import { adapted, changed, companyOf, named, pagedQuery } from "./paged";
 
 const review = z.object({
   id: z.string(),
@@ -18,6 +18,10 @@ const review = z.object({
   status: z.enum(["visible", "hidden"]),
 });
 export type Review = z.infer<typeof review>;
+const reviewReply = adapted(
+  (raw) => ({ ...companyOf(raw), trip: raw.trip ?? raw.tripRating }),
+  review,
+);
 
 export interface ReviewFilters {
   search?: string;
@@ -28,7 +32,7 @@ export interface ReviewFilters {
 }
 
 export const reviewsQuery = (filters: ReviewFilters) =>
-  pagedQuery("reviews", "/admin/reviews", review, filters);
+  pagedQuery("reviews", "/admin/reviews", reviewReply, filters);
 
 export const changeReview = (id: string, body: { status: Review["status"]; reason?: string }) =>
-  authenticated(`/admin/reviews/${id}`, review, { method: "PATCH", body });
+  authenticated(`/admin/reviews/${id}`, changed, { method: "PATCH", body });

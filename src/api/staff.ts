@@ -2,25 +2,29 @@
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated, type Role } from "@/auth";
-import { optionalText } from "./paged";
+import { notSaved } from "./client";
+import { adapted, itemsOf } from "./paged";
 
 /** Someone who logs in to a portal: platform staff here, or a company's own users. */
-export const staffUser = z.object({
+const user = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
   role: z.enum(["super_admin", "support_agent", "company_owner", "company_staff"]),
   status: z.enum(["invited", "active", "inactive"]),
   twoFactorEnabled: z.boolean().optional(),
-  lastLoginAt: optionalText,
+  /** Null when they never did. Missing when the server doesn't say. */
+  lastLoginAt: z.string().nullish(),
 });
-export type StaffUser = z.infer<typeof staffUser>;
+export type StaffUser = z.infer<typeof user>;
+export const staffUser = adapted(
+  (raw) => ({ lastLoginAt: raw.lastLoginAt === undefined ? raw.lastSeenAt : raw.lastLoginAt }),
+  user,
+);
 
 export const staffQuery = queryOptions({
   queryKey: ["staff"],
-  queryFn: async ({ signal }) =>
-    (await authenticated("/admin/users", z.object({ items: z.array(staffUser) }), { signal }))
-      .items,
+  queryFn: ({ signal }) => authenticated("/admin/users", itemsOf(staffUser), { signal }),
 });
 
 export const createStaff = (body: { name: string; email: string; role: Role }) =>
@@ -30,9 +34,15 @@ export interface StaffChange {
   name?: string;
   role?: Role;
   status?: "active" | "inactive";
-  resendInvite?: true;
   resetTwoFactor?: true;
 }
 
-export const updateStaff = (userId: string, body: StaffChange) =>
-  authenticated(`/admin/users/${userId}`, staffUser, { method: "PATCH", body });
+export async function updateStaff(userId: string, body: StaffChange) {
+  const saved = await authenticated(`/admin/users/${userId}`, staffUser, {
+    method: "PATCH",
+    body,
+  });
+  // The backend's schema for this has no `role`.
+  if (body.role && saved.role !== body.role) throw notSaved("the new role");
+  return saved;
+}

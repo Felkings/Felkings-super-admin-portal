@@ -25,5 +25,11 @@ export const coordinates = z.string().transform((value, context) => {
   return { latitude, longitude };
 });
 
+/** Whether a station has a place on the map. */
+export const placed = <Place extends { latitude: number | null; longitude: number | null }>(
+  place: Place,
+): place is Place & { latitude: number; longitude: number } =>
+  place.latitude !== null && place.longitude !== null;
+
 export const mapLink = ({ latitude, longitude }: { latitude: number; longitude: number }) =>
   `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;

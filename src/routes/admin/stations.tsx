@@ -14,7 +14,7 @@ import { RowMenu } from "@/components/lists/row-menu";
 import { Chip } from "@/components/status/chip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { mapLink } from "@/features/stations/coordinates";
+import { mapLink, placed } from "@/features/stations/coordinates";
 import { StationDialog } from "@/features/stations/station-dialog";
 import { listSearch } from "@/lib/list-search";
 
@@ -58,17 +58,20 @@ function StationsPage() {
     { header: "Station", cell: (station) => station.name },
     {
       header: "Map",
-      cell: (station) => (
-        <a
-          href={mapLink(station)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-sm text-primary-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <MapPin aria-hidden className="size-4" />
-          {station.latitude.toFixed(4)}, {station.longitude.toFixed(4)}
-        </a>
-      ),
+      cell: (station) =>
+        placed(station) ? (
+          <a
+            href={mapLink(station)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-sm text-primary-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MapPin aria-hidden className="size-4" />
+            {station.latitude.toFixed(4)}, {station.longitude.toFixed(4)}
+          </a>
+        ) : (
+          <span className="text-muted-foreground">Not set</span>
+        ),
     },
     {
       header: "Status",
@@ -79,7 +82,7 @@ function StationsPage() {
           <Chip icon={EyeOff} label="Hidden" />
         ),
     },
-    { header: "Routes", numeric: true, cell: (station) => station.routes },
+    { header: "Routes", numeric: true, cell: (station) => station.routes ?? "–" },
     {
       header: "Actions",
       hideHeader: true,

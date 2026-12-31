@@ -126,7 +126,7 @@ function RoadTrip({ trip }: { trip: Trip }) {
       </span>
       <span className="flex justify-between gap-4 text-muted-foreground text-xs">
         <span>Left {formatDate(trip.startedAt ?? trip.departsAt, "time")}</span>
-        <span>Due {formatDate(trip.arrivesAt, "time")}</span>
+        {trip.arrivesAt && <span>Due {formatDate(trip.arrivesAt, "time")}</span>}
       </span>
     </Link>
   );

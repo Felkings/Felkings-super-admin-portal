@@ -8,7 +8,7 @@ import { ListCard } from "@/components/lists/list-card";
 import { RowMenu } from "@/components/lists/row-menu";
 import { UserStatus } from "@/components/status/user-status";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { formatDate } from "@/lib/dates";
+import { lastLogin } from "@/features/staff/last-login";
 
 const columns: Column<StaffUser>[] = [
   {
@@ -24,7 +24,7 @@ const columns: Column<StaffUser>[] = [
   { header: "Status", cell: (user) => <UserStatus status={user.status} /> },
   {
     header: "Last login",
-    cell: (user) => (user.lastLoginAt ? formatDate(user.lastLoginAt, "time") : "Never"),
+    cell: (user) => lastLogin(user),
   },
 ];
 
@@ -37,7 +37,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
       title: `Reset ${user.name}'s password?`,
       text: `We'll email ${user.email} a link to set a new one. It works once, for 30 minutes.`,
       submitLabel: "Email a link",
-      run: () => updateCompanyUser(company.id, user.id, { sendPasswordReset: true }),
+      run: () => updateCompanyUser(company.id, user.id, "send_password_reset"),
       done: `A link was sent to ${user.email}.`,
     });
   const askStatus = (user: StaffUser) =>
@@ -47,7 +47,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
             title: `Reactivate ${user.name}?`,
             text: `They can log in to ${company.name} again.`,
             submitLabel: "Reactivate user",
-            run: () => updateCompanyUser(company.id, user.id, { status: "active" }),
+            run: () => updateCompanyUser(company.id, user.id, "activate"),
             done: `${user.name} is active again.`,
           }
         : {
@@ -55,7 +55,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
             text: `They're logged out now and can't log in to ${company.name} until reactivated.`,
             submitLabel: "Deactivate user",
             destructive: true,
-            run: () => updateCompanyUser(company.id, user.id, { status: "inactive" }),
+            run: () => updateCompanyUser(company.id, user.id, "deactivate"),
             done: `${user.name} was deactivated.`,
           },
     );

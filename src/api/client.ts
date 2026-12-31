@@ -16,6 +16,13 @@ export type Money = z.infer<typeof money>;
 export const empty = z.undefined();
 export const baseUrl = (import.meta.env.VITE_API_URL || "/v1").replace(/\/$/, "");
 const failure = z.object({ code: z.string(), message: z.string() });
+/** For a reply that shows the server ignored part of a change it accepted. */
+export const notSaved = (what: string) =>
+  new ApiError(200, "not_saved", `The server didn't save ${what}. It may not support this yet.`);
+/** For a list that shows the server ignored a filter. Showing it would mislead. */
+export const notFiltered = (what: string) =>
+  new ApiError(200, "not_filtered", `The server can't filter by ${what} yet. Clear that filter.`);
+
 export type Options = {
   method?: "POST" | "DELETE" | "PATCH" | "PUT";
   body?: unknown;
@@ -64,7 +71,13 @@ export async function request<T>(
     );
   }
   const parsed = schema.safeParse(data);
-  if (!parsed.success)
+  if (!parsed.success) {
+    // Which fields didn't fit, never their values: replies hold personal details.
+    const fields = parsed.error.issues.map(
+      ({ path: at, code }) => `${at.join(".") || "reply"} (${code})`,
+    );
+    console.error(`Unexpected reply from ${path.split("?")[0]}:`, fields.join(", "));
     throw new ApiError(response.status, "invalid_response", "Unexpected response from the server.");
+  }
   return parsed.data;
 }

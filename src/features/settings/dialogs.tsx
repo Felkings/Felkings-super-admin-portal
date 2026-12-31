@@ -8,6 +8,7 @@ import { days, type Settings, settingsQuery, updateSettings } from "@/api/settin
 import { FormDialog } from "@/components/dialogs/form-dialog";
 import { ChoiceCards } from "@/components/forms/choice-cards";
 import { SelectField } from "@/components/forms/select-field";
+import { TextAreaField } from "@/components/forms/text-area-field";
 import { TextField } from "@/components/forms/text-field";
 import { Button } from "@/components/ui/button";
 import { phoneField } from "@/features/companies/fields";
@@ -57,6 +58,10 @@ export function SeatHoldDialog({ settings, onClose }: DialogProps) {
   );
 }
 
+const noPolicy: NonNullable<Settings["defaultPolicy"]> = {
+  cancellation: [],
+  reschedule: { allowed: false, hoursBefore: 0, maxTimes: 1 },
+};
 const policyForm = z
   .object({
     rules: z.array(z.object({ hours: wholeNumber(0, 720), percent: wholeNumber(0, 100) })),
@@ -80,7 +85,7 @@ const policyForm = z
 
 export function PolicyDialog({ settings, onClose }: DialogProps) {
   const save = useSave(onClose);
-  const { cancellation, reschedule } = settings.defaultPolicy;
+  const { cancellation, reschedule } = settings.defaultPolicy ?? noPolicy;
   const { register, control, handleSubmit, watch, formState } = useForm({
     resolver: zodResolver(policyForm),
     defaultValues: {
@@ -187,12 +192,14 @@ export function PolicyDialog({ settings, onClose }: DialogProps) {
   );
 }
 
-export const refundApprovals: Record<Settings["refundApproval"], { label: string; text: string }> =
-  {
-    automatic: { label: "Nobody", text: "Refunds go out by themselves, by the rules." },
-    company: { label: "The bus company", text: "The company's owner approves each refund." },
-    platform: { label: "Our team", text: "A super admin approves each refund under Money." },
-  };
+export const refundApprovals: Record<
+  NonNullable<Settings["refundApproval"]>,
+  { label: string; text: string }
+> = {
+  automatic: { label: "Nobody", text: "Refunds go out by themselves, by the rules." },
+  company: { label: "The bus company", text: "The company's owner approves each refund." },
+  platform: { label: "Our team", text: "A super admin approves each refund under Money." },
+};
 
 export function RefundDialog({ settings, onClose }: DialogProps) {
   const save = useSave(onClose);
@@ -223,7 +230,7 @@ export function RefundDialog({ settings, onClose }: DialogProps) {
 
 export function PayoutDayDialog({ settings, onClose }: DialogProps) {
   const save = useSave(onClose);
-  const { every, day } = settings.payoutSchedule;
+  const { every, day } = settings.payoutSchedule ?? { every: "week", day: "mon" as const };
   const { register, handleSubmit } = useForm({ defaultValues: { day } });
   return (
     <FormDialog
@@ -277,6 +284,126 @@ export function SupportDialog({ settings, onClose }: DialogProps) {
         {...register("whatsapp")}
       />
       <TextField label="Email" type="email" error={errors.email?.message} {...register("email")} />
+    </FormDialog>
+  );
+}
+
+const limitsForm = z.object({ seats: wholeNumber(1, 20), cutoff: wholeNumber(0, 72) });
+
+export function LimitsDialog({ settings, onClose }: DialogProps) {
+  const save = useSave(onClose);
+  const { register, handleSubmit, formState } = useForm({
+    resolver: zodResolver(limitsForm),
+    defaultValues: {
+      seats: String(settings.maxSeatsPerBooking ?? ""),
+      cutoff: String(settings.cancellationCutoffHours ?? ""),
+    },
+  });
+  const { errors } = formState;
+  return (
+    <FormDialog
+      title="Booking limits"
+      submitLabel="Save"
+      busy={save.isPending}
+      error={save.error}
+      onSubmit={handleSubmit(({ seats, cutoff }) =>
+        save.mutate({
+          maxSeatsPerBooking: Number(seats),
+          cancellationCutoffHours: Number(cutoff),
+        }),
+      )}
+      onClose={onClose}
+    >
+      <TextField
+        label="Most seats in one booking"
+        inputMode="numeric"
+        autoComplete="off"
+        error={errors.seats?.message}
+        {...register("seats")}
+      />
+      <TextField
+        label="Cancelling closes, in hours before leaving"
+        inputMode="numeric"
+        autoComplete="off"
+        error={errors.cutoff?.message}
+        {...register("cutoff")}
+      />
+    </FormDialog>
+  );
+}
+
+export function MaintenanceDialog({ settings, onClose }: DialogProps) {
+  const save = useSave(onClose);
+  const { register, handleSubmit, watch } = useForm({
+    defaultValues: {
+      maintenanceMode: settings.maintenanceMode ?? false,
+      maintenanceMessage: settings.maintenanceMessage ?? "",
+    },
+  });
+  const pausing = watch("maintenanceMode") && !settings.maintenanceMode;
+  return (
+    <FormDialog
+      title="Pause the app"
+      description="For planned work on the platform. It affects every customer and every company."
+      submitLabel={pausing ? "Pause the app" : "Save"}
+      destructive={pausing}
+      busy={save.isPending}
+      error={save.error}
+      onSubmit={handleSubmit((values) => save.mutate(values))}
+      onClose={onClose}
+    >
+      <label className="flex items-center gap-3 font-medium">
+        <input type="checkbox" className="size-4 accent-primary" {...register("maintenanceMode")} />
+        The app is paused
+      </label>
+      <TextAreaField
+        label="Message"
+        hint="What people read while it's paused."
+        rows={3}
+        {...register("maintenanceMessage")}
+      />
+    </FormDialog>
+  );
+}
+
+const version = z
+  .string()
+  .trim()
+  .max(20)
+  .regex(/^(\d+(\.\d+){0,3})?$/, "Enter a version, such as 1.4.0.");
+
+export function VersionsDialog({ settings, onClose }: DialogProps) {
+  const save = useSave(onClose);
+  const { register, handleSubmit, formState } = useForm({
+    resolver: zodResolver(z.object({ appMinVersionIos: version, appMinVersionAndroid: version })),
+    defaultValues: {
+      appMinVersionIos: settings.appMinVersionIos ?? "",
+      appMinVersionAndroid: settings.appMinVersionAndroid ?? "",
+    },
+  });
+  const { errors } = formState;
+  return (
+    <FormDialog
+      title="Oldest app version allowed"
+      description="People on an older version must update first."
+      submitLabel="Save"
+      busy={save.isPending}
+      error={save.error}
+      onSubmit={handleSubmit((values) => save.mutate(values))}
+      onClose={onClose}
+    >
+      <TextField
+        label="iPhone"
+        autoComplete="off"
+        error={errors.appMinVersionIos?.message}
+        {...register("appMinVersionIos")}
+      />
+      <TextField
+        label="Android"
+        autoComplete="off"
+        error={errors.appMinVersionAndroid?.message}
+        {...register("appMinVersionAndroid")}
+      />
     </FormDialog>
   );
 }
