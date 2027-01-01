@@ -13,7 +13,8 @@ import {
   withParams,
 } from "./paged";
 
-const status = z.enum(["active", "inactive", "suspended"]);
+/** The server calls a bus it suspended `maintenance` (seen 1 January 2027). */
+const status = z.enum(["active", "inactive", "maintenance", "suspended"]);
 export type FleetStatus = z.infer<typeof status>;
 
 const busFields = z.object({
@@ -149,7 +150,8 @@ async function suspend<Item extends { status: FleetStatus }>(
 ) {
   const saved = await authenticated(`${path}/suspend`, schema, { method: "POST", body });
   // On 1 January 2027 the server didn't read `suspended` yet, so lifting one might not work.
-  if ((saved.status === "suspended") !== body.suspended) {
+  const stopped = saved.status === "suspended" || saved.status === "maintenance";
+  if (stopped !== body.suspended) {
     throw notSaved(body.suspended ? "the suspension" : "the end of the suspension");
   }
   return saved;

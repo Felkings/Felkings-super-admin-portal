@@ -1,4 +1,4 @@
-import { CircleCheck, CirclePause, CircleX } from "lucide-react";
+import { CircleCheck, CirclePause, CircleX, Wrench } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { z } from "zod";
 import type { FleetStatus, Suspension } from "@/api/fleet";
@@ -23,6 +23,7 @@ type Filters = Omit<z.infer<z.ZodObject<typeof fleetSearch>>, "trail">;
 const statuses = {
   active: { label: "Active", icon: CircleCheck },
   inactive: { label: "Not in use", icon: CirclePause },
+  maintenance: { label: "In maintenance", icon: Wrench, tone: "stopped" },
   suspended: { label: "Suspended", icon: CircleX, tone: "stopped" },
 } as const;
 
@@ -99,7 +100,7 @@ export function FleetList<Row extends Item, Search extends Filters>({
             cell: (row: Row) =>
               row.status !== "inactive" && (
                 <RowMenu label={`Actions for ${name(row)}`}>
-                  {row.status === "suspended" ? (
+                  {row.status === "suspended" || row.status === "maintenance" ? (
                     <DropdownMenuItem
                       onSelect={() =>
                         setConfirmation({
@@ -145,7 +146,7 @@ export function FleetList<Row extends Item, Search extends Filters>({
           all="Any status"
           value={filters.status}
           onChange={(status) => filter({ status })}
-          options={(Object.keys(statuses) as FleetStatus[]).map((value) => ({
+          options={(["active", "inactive", "suspended"] as const).map((value) => ({
             value,
             label: statuses[value].label,
           }))}
