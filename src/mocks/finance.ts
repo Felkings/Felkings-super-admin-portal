@@ -24,7 +24,7 @@ export function createFinance(tools: Tools, db: Database) {
         id: `txn_${300 + i}`,
         reference: booking.payment?.reference ?? "",
         status: "success",
-        method: booking.paymentMethod,
+        method: booking.paymentMethod ?? null,
         amount: booking.total ?? ghs(0),
         paystackFee: ghs(Math.round((booking.total?.amount ?? 0) * 0.0195)),
         bookings: [
@@ -209,7 +209,7 @@ export function createFinance(tools: Tools, db: Database) {
       () => transactions,
       (payment, param) =>
         is(param("status"), payment.status) &&
-        is(param("method"), payment.method) &&
+        is(param("method"), payment.method ?? "") &&
         (!param("companyId") ||
           payment.bookings.some(({ companyId }) => companyId === param("companyId"))) &&
         within(payment.createdAt, param("from"), param("to")) &&
@@ -293,13 +293,12 @@ export function createFinance(tools: Tools, db: Database) {
       });
       return json(commission());
     }),
-    http.put<{ id: string }, { commissionPercent?: string; usesDefault?: true }>(
+    http.put<{ id: string }, { percent?: number; usesDefault?: true }>(
       `${admin}/companies/:id/commission`,
       async ({ request, params }) => {
         const refused = guard(request, true);
         if (refused) return refused;
-        const { commissionPercent } = await request.json();
-        const percent = commissionPercent === undefined ? undefined : Number(commissionPercent);
+        const { percent } = await request.json();
         const company = changeSample((sample) => {
           const found = sample.companies.find(({ id }) => id === params.id);
           if (found) {

@@ -73,6 +73,7 @@ export interface FleetFilters {
   companyId?: string;
   status?: FleetStatus;
   documents?: DocumentFilter;
+  limit?: number;
   cursor?: string;
 }
 
@@ -81,8 +82,8 @@ const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\d]/gu, "");
 const local = (text: string) => plain(text).replace(/^(233|0)(?=\d)/, "");
 
 /**
- * The backend's schema doesn't list every filter its description does, and an ignored filter
- * looks like a result. So a row that doesn't fit means the filter didn't work.
+ * An ignored filter looks like a result, so a row that doesn't fit means the filter didn't work.
+ * On 1 January 2027 the server still ignored most of these; the backend is adding them.
  */
 export function checkFilters<Row extends { status: FleetStatus; documents?: unknown[] }>(
   rows: Row[],
@@ -122,19 +123,15 @@ export const busesQuery = (filters: FleetFilters) =>
     },
   });
 
-export const expiredBusesQuery = busesQuery({ documents: "expired" });
+export const expiredBusesQuery = busesQuery({ documents: "expired", limit: 1 });
 
 export const crewQuery = (filters: FleetFilters & { role?: CrewMember["role"] }) =>
   queryOptions({
     queryKey: ["crew", "list", filters],
     queryFn: async ({ signal }) => {
-      // The server filters by `isActive`. It has no filter for suspended people alone.
-      const isActive = filters.status && filters.status === "active";
-      const page = await authenticated(
-        withParams("/admin/crew", { ...filters, isActive }),
-        pageOf(crew),
-        { signal },
-      );
+      const page = await authenticated(withParams("/admin/crew", filters), pageOf(crew), {
+        signal,
+      });
       checkFilters(page.items, filters, (row) => [row.name, row.phone, row.company.name]);
       return page;
     },
@@ -151,7 +148,7 @@ async function suspend<Item extends { status: FleetStatus }>(
   body: Suspension,
 ) {
   const saved = await authenticated(`${path}/suspend`, schema, { method: "POST", body });
-  // The backend's schema has no `suspended`, so lifting a suspension might not work.
+  // On 1 January 2027 the server didn't read `suspended` yet, so lifting one might not work.
   if ((saved.status === "suspended") !== body.suspended) {
     throw notSaved(body.suspended ? "the suspension" : "the end of the suspension");
   }

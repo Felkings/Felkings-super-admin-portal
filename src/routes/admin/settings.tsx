@@ -96,6 +96,11 @@ function SettingsPage() {
                   <span className="block">Email: {support.email}</span>
                 </Setting>
               )}
+              {settings.paystackFeePercent !== undefined && (
+                <Setting title="Paystack's fee">
+                  {settings.paystackFeePercent}% of each payment. Paystack sets this.
+                </Setting>
+              )}
               {settings.appMinVersionIos !== undefined &&
                 settings.appMinVersionAndroid !== undefined && (
                   <Setting title="Oldest app version allowed" onChange={() => setOpen("versions")}>
@@ -121,7 +126,8 @@ function SettingsPage() {
 
 interface SettingProps {
   title: string;
-  onChange: () => void;
+  /** Left out for what can't be changed here. */
+  onChange?: () => void;
   children: ReactNode;
 }
 
@@ -132,9 +138,11 @@ function Setting({ title, onChange, children }: SettingProps) {
         <h2 className="font-semibold">{title}</h2>
         <div className="mt-1.5 leading-relaxed text-muted-foreground">{children}</div>
       </div>
-      <Button variant="outline" size="sm" aria-label={`Change: ${title}`} onClick={onChange}>
-        Change
-      </Button>
+      {onChange && (
+        <Button variant="outline" size="sm" aria-label={`Change: ${title}`} onClick={onChange}>
+          Change
+        </Button>
+      )}
     </li>
   );
 }

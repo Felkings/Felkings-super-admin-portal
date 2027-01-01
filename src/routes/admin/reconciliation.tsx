@@ -56,7 +56,8 @@ function ReconciliationPage() {
   const [open, setOpen] = useState<Difference>();
   const { data } = query;
   const waiting = data?.differences.filter(({ status }) => status === "open").length ?? 0;
-  const Icon = waiting ? CircleAlert : CircleCheck;
+  const checked = Boolean(data?.checkedAt);
+  const Icon = waiting || !checked ? CircleAlert : CircleCheck;
 
   const columns: Column<Difference>[] = [
     {
@@ -108,11 +109,13 @@ function ReconciliationPage() {
           <Icon aria-hidden className={cn("size-5 shrink-0", waiting > 0 && "text-primary-text")} />
           <span>
             <span className="font-medium">
-              {waiting
-                ? `${waiting} ${waiting === 1 ? "difference needs" : "differences need"} an explanation.`
-                : "Everything matches or is explained."}
+              {!checked
+                ? "These dates haven't been checked yet."
+                : waiting
+                  ? `${waiting} ${waiting === 1 ? "difference needs" : "differences need"} an explanation.`
+                  : "Everything matches or is explained."}
             </span>{" "}
-            {count.format(data.matched)} payments match.
+            {checked && `${count.format(data.matched)} payments match.`}
             {data.checkedAt && ` Last checked ${formatDate(data.checkedAt, "time")}.`}
           </span>
         </p>
@@ -123,7 +126,9 @@ function ReconciliationPage() {
         rows={data?.differences}
         columns={columns}
         rowKey={(row) => row.id}
-        empty="No differences on these dates."
+        empty={
+          checked ? "No differences on these dates." : "Nothing to show until the check has run."
+        }
       />
       {open && (
         <ReasonDialog

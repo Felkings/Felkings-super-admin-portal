@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated } from "@/auth";
 import { ApiError } from "./client";
-import { itemsOf } from "./paged";
+import { decimal, itemsOf } from "./paged";
 
 export const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const number = z.number().nonnegative();
@@ -26,7 +26,13 @@ const settings = z.object({
   maintenanceMessage: z.string().optional(),
   appMinVersionIos: z.string().optional(),
   appMinVersionAndroid: z.string().optional(),
-  // Paystack's fees are left out until we know if 1.95% is sent as 1.95 or 0.0195.
+  /**
+   * Only for reading. The backend will send 1.95 for 1.95%. It still sent 0.0195 on 1 January 2027,
+   * which would look like almost nothing, so anything that small is left out.
+   */
+  paystackFeePercent: decimal
+    .transform((percent) => (percent >= 0.1 ? percent : undefined))
+    .optional(),
 });
 export type Settings = z.infer<typeof settings>;
 

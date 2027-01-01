@@ -1,6 +1,7 @@
 // docs/portal-api.md, section 14.
 import { z } from "zod";
 import { authenticated } from "@/auth";
+import { bookingStatus } from "./bookings";
 import { adapted, oneQuery, pagedQuery } from "./paged";
 
 const status = z.enum(["active", "suspended", "blocked"]);
@@ -26,12 +27,11 @@ const customerDetails = customer.extend({
     z.object({
       id: z.string(),
       reference: z.string(),
-      company: z.object({ name: z.string() }),
-      trip: z.object({
-        route: z.object({ origin: z.string(), destination: z.string() }),
-        departsAt: time,
-      }),
-      status: z.enum(["confirmed", "completed", "missed", "cancelled"]),
+      company: z.string(),
+      /** "Accra to Kumasi". */
+      route: z.string(),
+      createdAt: time,
+      status: bookingStatus,
     }),
   ),
 });

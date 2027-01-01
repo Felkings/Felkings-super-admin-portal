@@ -50,12 +50,6 @@ export interface ActivityFilters {
   to?: string;
   cursor?: string;
 }
-/** The filters under the server's names. The download needs them too. */
-export const activityParams = ({ from, to, ...rest }: ActivityFilters) => ({
-  ...rest,
-  dateFrom: from,
-  dateTo: to,
-});
 // The server may send each entry inside its own list.
 const entries = z.preprocess(
   (raw) =>
@@ -68,13 +62,13 @@ export const activityQuery = (filters: ActivityFilters) =>
   queryOptions({
     queryKey: ["activity", "list", filters],
     queryFn: async ({ signal }) => {
-      const page = await authenticated(
-        withParams("/admin/activity", activityParams(filters)),
-        entries,
-        { signal },
-      );
+      const page = await authenticated(withParams("/admin/activity", filters), entries, { signal });
       if (filters.userId && page.items.some(({ user }) => user.id !== filters.userId)) {
         throw notFiltered("person");
+      }
+      const { from = "", to = "9999" } = filters;
+      if (page.items.some(({ at }) => at.slice(0, 10) < from || at.slice(0, 10) > to)) {
+        throw notFiltered("date");
       }
       return page;
     },

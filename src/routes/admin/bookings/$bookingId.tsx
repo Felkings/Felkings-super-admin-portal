@@ -15,6 +15,7 @@ import { MoveDialog, PassengerDialog, TravelledDialog } from "@/features/booking
 import {
   type BookingAction,
   bookingActions,
+  byWhom,
   eventName,
   paymentMethod,
   refundWords,
@@ -128,7 +129,8 @@ function BookingView({ booking }: { booking: BookingDetails }) {
                       {passenger.seatId ? `Seat ${passenger.seatId}` : "Free seating"}
                     </span>
                     <span className="block text-muted-foreground text-xs">
-                      {passenger.boarded ? "Boarded" : "Not boarded"}
+                      {booking.status !== "pending_payment" &&
+                        (passenger.boarded ? "Boarded" : "Not boarded")}
                     </span>
                   </span>
                 </li>
@@ -148,7 +150,7 @@ function BookingView({ booking }: { booking: BookingDetails }) {
                   />
                   <p className="font-medium">{eventName(entry.event)}</p>
                   <p className="text-muted-foreground text-xs">
-                    {formatDate(entry.at, "time")}, by {entry.by}
+                    {formatDate(entry.at, "time")}, by {byWhom(entry.by)}
                   </p>
                 </li>
               ))}
@@ -178,9 +180,14 @@ function BookingView({ booking }: { booking: BookingDetails }) {
             <Facts
               facts={[
                 ...(booking.total
-                  ? ([["Paid", formatMoney(booking.total)]] as [string, string][])
+                  ? ([
+                      [
+                        booking.status === "pending_payment" ? "To pay" : "Paid",
+                        formatMoney(booking.total),
+                      ],
+                    ] as [string, string][])
                   : []),
-                ["How", paymentMethod(booking.paymentMethod)],
+                ["How", booking.paymentMethod && paymentMethod(booking.paymentMethod)],
                 ["When", booking.paidAt && formatDate(booking.paidAt, "time")],
                 ...(booking.commission
                   ? ([["Our commission", formatMoney(booking.commission)]] as [string, string][])

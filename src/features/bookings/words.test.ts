@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bookingActions, eventName, paymentMethod } from "./words";
+import { bookingActions, byWhom, eventName, paymentMethod } from "./words";
 
 const passenger = { name: "Ama", phone: "+233241234567", boarded: false };
 
@@ -20,6 +20,8 @@ it("offers only what a booking still allows", () => {
 });
 
 it("reads unknown codes as words", () => {
+  expect(byWhom("app_user")).toBe("the customer");
+  expect(byWhom("Esi Boateng")).toBe("Esi Boateng");
   expect(paymentMethod("bank_transfer")).toBe("Bank transfer");
   expect(eventName("seat_changed")).toBe("Seat changed");
 });

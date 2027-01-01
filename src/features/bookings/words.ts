@@ -24,12 +24,22 @@ export function sentence(code: string) {
 export const paymentMethod = (code: string) => methods[code] ?? sentence(code);
 
 const events: Record<string, string> = {
+  created: "Booked",
   paid: "Paid",
   cancelled: "Cancelled",
   move_trip: "Moved to another trip",
   mark_completed: "Marked as travelled",
   edit_passenger: "Passenger's details corrected",
 };
+const people: Record<string, string> = {
+  app_user: "the customer",
+  customer: "the customer",
+  portal_user: "staff",
+  payment: "the payment",
+  system: "the system",
+};
+/** Who did it: a kind of person, or someone's name. */
+export const byWhom = (by: string) => people[by] ?? by;
 export const eventName = (event: string) => events[event] ?? sentence(event);
 
 export type BookingAction = "cancel" | "move" | "travelled" | "passenger";

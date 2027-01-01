@@ -95,7 +95,7 @@ function PaymentsPage() {
       header: "Paid with",
       cell: (payment) => (
         <span>
-          {paymentMethod(payment.method)}
+          {payment.method ? paymentMethod(payment.method) : "Not paid yet"}
           <span className="block text-muted-foreground text-xs">
             {formatDate(payment.createdAt, "time")}
           </span>

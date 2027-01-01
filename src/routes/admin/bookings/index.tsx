@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { type Booking, bookingsQuery } from "@/api/bookings";
+import { type Booking, bookingStatus, bookingsQuery } from "@/api/bookings";
 import { allCompaniesQuery } from "@/api/companies";
 import { CompanyFilter } from "@/components/filters/company-filter";
 import { FilterBar } from "@/components/filters/filter-bar";
@@ -22,7 +22,7 @@ import { opening } from "@/lib/opening";
 const pageSearch = z.object({
   ...listSearch,
   company: z.string().optional().catch(undefined),
-  status: z.enum(["confirmed", "completed", "missed", "cancelled"]).optional().catch(undefined),
+  status: bookingStatus.optional().catch(undefined),
   /** Only this trip's bookings. */
   trip: z.string().optional().catch(undefined),
 });
@@ -77,7 +77,7 @@ const columns: Column<Booking>[] = [
   },
 ];
 const price: Column<Booking> = {
-  header: "Paid",
+  header: "Price",
   numeric: true,
   cell: ({ total }) => total && formatMoney(total),
 };
@@ -112,6 +112,7 @@ function BookingsPage() {
           value={filters.status}
           onChange={(status) => filter({ status })}
           options={[
+            { value: "pending_payment", label: "Not paid yet" },
             { value: "confirmed", label: "Confirmed" },
             { value: "completed", label: "Completed" },
             { value: "missed", label: "Missed" },

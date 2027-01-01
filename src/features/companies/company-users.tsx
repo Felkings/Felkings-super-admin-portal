@@ -37,7 +37,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
       title: `Reset ${user.name}'s password?`,
       text: `We'll email ${user.email} a link to set a new one. It works once, for 30 minutes.`,
       submitLabel: "Email a link",
-      run: () => updateCompanyUser(company.id, user.id, "send_password_reset"),
+      run: () => updateCompanyUser(company.id, user.id, { sendPasswordReset: true }),
       done: `A link was sent to ${user.email}.`,
     });
   const askStatus = (user: StaffUser) =>
@@ -47,7 +47,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
             title: `Reactivate ${user.name}?`,
             text: `They can log in to ${company.name} again.`,
             submitLabel: "Reactivate user",
-            run: () => updateCompanyUser(company.id, user.id, "activate"),
+            run: () => updateCompanyUser(company.id, user.id, { status: "active" }),
             done: `${user.name} is active again.`,
           }
         : {
@@ -55,7 +55,7 @@ export function CompanyUsers({ company, canEdit }: { company: Company; canEdit: 
             text: `They're logged out now and can't log in to ${company.name} until reactivated.`,
             submitLabel: "Deactivate user",
             destructive: true,
-            run: () => updateCompanyUser(company.id, user.id, "deactivate"),
+            run: () => updateCompanyUser(company.id, user.id, { status: "inactive" }),
             done: `${user.name} was deactivated.`,
           },
     );
