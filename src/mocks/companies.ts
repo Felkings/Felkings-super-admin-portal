@@ -3,8 +3,8 @@ import { HttpResponse, http } from "msw";
 import { baseUrl } from "@/api/client";
 import type {
   Company,
+  CompanyAction,
   CompanyStatus,
-  CompanyUserAction,
   DocumentInput,
   NewCompany,
 } from "@/api/companies";
@@ -17,6 +17,12 @@ const done = () => new HttpResponse(null, { status: 204 });
 const expired = () => problem(410, "link_expired", "This link has expired or was already used.");
 
 /** The statuses a company can come from to get this one. */
+const results: Record<CompanyAction, CompanyStatus> = {
+  approve: "active",
+  reject: "rejected",
+  suspend: "suspended",
+  reactivate: "active",
+};
 const moves: Partial<Record<CompanyStatus, CompanyStatus[]>> = {
   active: ["pending_review", "suspended"],
   rejected: ["pending_review"],
@@ -127,13 +133,14 @@ export function createCompanies(tools: Tools) {
       ),
     ),
     http.post<{ id: string }>(`${admin}/companies/:id/status`, ({ request, params }) =>
-      change<{ status: CompanyStatus; reason?: string }>(request, (sample, input) => {
+      change<{ action: CompanyAction; reason?: string }>(request, (sample, input) => {
+        const status = results[input.action];
         const company = sample.companies.find(({ id }) => id === params.id);
         if (!company) return;
-        if (!moves[input.status]?.includes(company.status)) {
+        if (!moves[status]?.includes(company.status)) {
           refuse(409, "status_changed", "Someone else already changed this company.");
         }
-        if (company.status === "pending_review" && input.status === "active") {
+        if (company.status === "pending_review" && status === "active") {
           sample.companyUsers.push({
             ...company.owner,
             companyId: company.id,
@@ -142,7 +149,7 @@ export function createCompanies(tools: Tools) {
           } as Sample["companyUsers"][number]);
         }
         return Object.assign(company, {
-          status: input.status,
+          status,
           statusReason: input.reason ?? null,
         });
       }),
@@ -155,24 +162,23 @@ export function createCompanies(tools: Tools) {
           items: readSample().companyUsers.filter(({ companyId }) => companyId === params.id),
         }),
     ),
-    http.post<{ id: string; userId: string }>(
-      `${admin}/companies/:id/users/:userId/actions`,
-      async ({ request, params }) => {
-        const reply = await change<{ action: CompanyUserAction }>(request, (sample, { action }) => {
-          const users = sample.companyUsers.filter(({ companyId }) => companyId === params.id);
-          const user = users.find(({ id }) => id === params.userId);
-          const owners = users.filter(
-            ({ role, status }) => role === "company_owner" && status === "active",
-          );
-          if (action === "deactivate" && owners.length === 1 && owners[0] === user) {
-            refuse(409, "last_owner", "A company must keep one active owner.");
-          }
-          if (user && action === "activate") user.status = "active";
-          if (user && action === "deactivate") user.status = "inactive";
-          return user;
-        });
-        return reply.ok ? done() : reply;
-      },
+    http.patch<{ id: string; userId: string }>(
+      `${admin}/companies/:id/users/:userId`,
+      ({ request, params }) =>
+        change<{ status?: "active" | "inactive"; sendPasswordReset?: true }>(
+          request,
+          (sample, { status }) => {
+            const users = sample.companyUsers.filter(({ companyId }) => companyId === params.id);
+            const user = users.find(({ id }) => id === params.userId);
+            const owners = users.filter(
+              ({ role, status }) => role === "company_owner" && status === "active",
+            );
+            if (status === "inactive" && owners.length === 1 && owners[0] === user) {
+              refuse(409, "last_owner", "A company must keep one active owner.");
+            }
+            return user && Object.assign(user, status && { status });
+          },
+        ),
     ),
 
     http.get(`${baseUrl}/company-invites/:token`, ({ params }) => {
@@ -244,7 +250,7 @@ export function createCompanies(tools: Tools) {
       ),
     ),
     http.patch<{ id: string }>(`${admin}/users/:id`, ({ request, params }) =>
-      change<StaffChange>(request, (sample, { resetTwoFactor, ...input }) => {
+      change<StaffChange>(request, (sample, { resetTwoFactor, resendInvite: _, ...input }) => {
         const user = sample.staff.find(({ id }) => id === params.id);
         if (!user) return;
         Object.assign(user, input, resetTwoFactor && { twoFactorEnabled: false });

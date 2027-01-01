@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { type ActivityEntry, activityParams, activityQuery } from "@/api/activity";
+import { type ActivityEntry, activityQuery } from "@/api/activity";
 import { allCompaniesQuery } from "@/api/companies";
 import { staffQuery } from "@/api/staff";
 import { CompanyFilter } from "@/components/filters/company-filter";
@@ -104,9 +104,7 @@ function ActivityPage() {
     <Page
       title="Activity log"
       description="Everything staff changed. Nobody can edit or delete it."
-      actions={
-        <ExportMenu path="/admin/activity" filters={activityParams(params)} name="activity" />
-      }
+      actions={<ExportMenu path="/admin/activity" filters={params} name="activity" />}
     >
       <FilterBar onClear={filtered ? () => navigate({ search: {} }) : undefined}>
         <FilterSelect

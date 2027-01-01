@@ -36,8 +36,8 @@ export interface NewAnnouncement {
   sendAt?: string;
 }
 /**
- * Off on the real server until the backend confirms it reads `companyIds` and `sendAt`. Neither is
- * in its schema, so a message for one company could go to everyone at once.
+ * Off on the real server until the backend confirms that `companyIds` and `sendAt` work. They asked
+ * us to wait: until then, a message for one company could go to everyone at once.
  */
 export const canSendAnnouncements = __SAMPLE_DATA__;
 

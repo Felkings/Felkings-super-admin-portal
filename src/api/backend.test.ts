@@ -1,4 +1,4 @@
-// The backend's own shapes, from its OpenAPI file. The sample server mostly uses the contract's.
+// The backend's own shapes, from its OpenAPI file and its test server. The sample server mostly uses the contract's.
 import { QueryClient } from "@tanstack/react-query";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { samplePassword, session } from "@/auth";
 import { createHandlers } from "@/mocks/handlers";
 import { activityQuery } from "./activity";
+import { bookingQuery, bookingsQuery } from "./bookings";
 import {
   changeCompanyStatus,
   companiesQuery,
@@ -13,7 +14,13 @@ import {
   updateCompany,
   updateCompanyUser,
 } from "./companies";
-import { setCompanyCommission } from "./finance";
+import { customerQuery } from "./customers";
+import {
+  reconciliationQuery,
+  setCompanyCommission,
+  settlementsQuery,
+  transactionsQuery,
+} from "./finance";
 import { busesQuery, crewQuery, suspendBus } from "./fleet";
 import { submitInvite } from "./invites";
 import { contentQuery, settingsQuery, updateFaqs, updateLegalText } from "./settings";
@@ -93,13 +100,14 @@ it("reads companies as a bare list, without owner, documents or counts", async (
 it("sends a company's new status, commission and user action", async () => {
   const status = answer("post", "/admin/companies/c1/status", company);
   await changeCompanyStatus("c1", { action: "approve" });
-  expect(status.body).toMatchObject({ status: "active" });
+  // The server refuses fields the contract doesn't list.
+  expect(status.body).toEqual({ action: "approve" });
   const rate = answer("put", "/admin/companies/c1/commission", company);
   await setCompanyCommission("c1", { percent: 7.5 });
-  expect(rate.body).toMatchObject({ commissionPercent: "7.50" });
-  const action = answer("post", "/admin/companies/c1/users/u1/actions", null, 204);
-  await updateCompanyUser("c1", "u1", "deactivate");
-  expect(action.body).toMatchObject({ action: "deactivate" });
+  expect(rate.body).toEqual({ percent: 7.5 });
+  const action = answer("patch", "/admin/companies/c1/users/u1", {});
+  await updateCompanyUser("c1", "u1", { status: "inactive" });
+  expect(action.body).toEqual({ status: "inactive" });
 });
 
 it("says so when the server drops part of a change", async () => {
@@ -130,7 +138,7 @@ it("reads buses, and refuses results of an ignored filter", async () => {
   }
 });
 
-it("filters crew the backend's way", async () => {
+it("filters crew, and notices when the server doesn't", async () => {
   const member = {
     id: "w1",
     name: "Yaw Darko",
@@ -143,11 +151,10 @@ it("filters crew the backend's way", async () => {
   };
   const sent = answer("get", "/admin/crew", { items: [member], total: 1 });
   await client().fetchQuery(crewQuery({ status: "active", search: "024 123" }));
-  expect(sent.url?.searchParams.get("isActive")).toBe("true");
   await expect(client().fetchQuery(crewQuery({ status: "suspended" }))).rejects.toMatchObject({
     code: "not_filtered",
   });
-  expect(sent.url?.searchParams.get("isActive")).toBe("false");
+  expect(sent.url?.searchParams.get("status")).toBe("suspended");
 });
 
 it("reads staff, and notices a role that wasn't saved", async () => {
@@ -223,6 +230,8 @@ it("reads the backend's settings", async () => {
   const settings = await client().fetchQuery(settingsQuery);
   expect(settings.maxSeatsPerBooking).toBe(6);
   expect(settings.refundApproval).toBeUndefined();
+  // 0.0195 would read as almost nothing.
+  expect(settings.paystackFeePercent).toBeUndefined();
 });
 
 it("reads the activity log, even with entries inside lists", async () => {
@@ -246,7 +255,7 @@ it("reads the activity log, even with entries inside lists", async () => {
     target: { type: "bus", id: "b1" },
     after: { reason: "Brakes" },
   });
-  expect(sent.url?.searchParams.get("dateFrom")).toBe("2026-12-01");
+  expect(sent.url?.searchParams.get("from")).toBe("2026-12-01");
   await expect(client().fetchQuery(activityQuery({ userId: "p2" }))).rejects.toMatchObject({
     code: "not_filtered",
   });
@@ -285,4 +294,102 @@ it("logs in with only tokens after two-factor, and still refuses companies", asy
     session.twoFactor("0b8f0a4e-1111-4222-8333-444455556666", "123456"),
   ).rejects.toMatchObject({ code: "portal_not_allowed" });
   expect(session.getUser()).toBeNull();
+});
+
+const ghs = (amount: number) => ({ amount, currency: "GHS" });
+const unpaid = {
+  id: "k1",
+  reference: "ACC-KUM-7BVK",
+  trip: {
+    id: "t1",
+    origin: "Accra",
+    destination: "Kumasi",
+    departsAt: "2027-01-03T08:00:00+00:00",
+    busType: "Standard",
+    status: "scheduled",
+  },
+  customer: { name: "John Doe", phone: "+233241234567" },
+  passengers: [{ name: "John Doe", phone: "+233241234567", seatId: "1A" }],
+  boardingPoint: { name: "Achimota" },
+  status: "pending_payment",
+  refundStatus: "none",
+  total: ghs(11933),
+  paymentMethod: null,
+  paidAt: null,
+  history: [{ at: "2026-12-31T13:16:25.426817+00:00", event: "created", by: "app_user" }],
+  commission: ghs(1170),
+  company: { id: "c1", name: "VIP" },
+};
+
+it("reads bookings, also before they're paid", async () => {
+  answer("get", "/admin/bookings", { items: [unpaid], total: 1 });
+  const page = await client().fetchQuery(bookingsQuery({}));
+  expect(page.items[0]?.trip.route).toEqual({ origin: "Accra", destination: "Kumasi" });
+  const payment = { id: "x1", reference: "FK-1", amount: ghs(11933), status: "pending" };
+  answer("get", "/admin/bookings/k1", { ...unpaid, payment, refunds: [], messagesSent: [] });
+  const one = await client().fetchQuery(bookingQuery("k1"));
+  expect(one).toMatchObject({ boardingPoint: "Achimota", status: "pending_payment", messages: [] });
+});
+
+it("reads a customer's latest bookings", async () => {
+  answer("get", "/admin/customers/u1", {
+    id: "u1",
+    name: "Demo Traveller",
+    phone: "+233200000001",
+    email: null,
+    status: "active",
+    statusReason: "",
+    bookings: 1,
+    createdAt: "2026-12-31T05:09:13.657679+00:00",
+    recentBookings: [
+      {
+        id: "k1",
+        reference: "ACC-KUM-HYW3",
+        status: "confirmed",
+        company: "VIP",
+        route: "Accra to Kumasi",
+        createdAt: "2026-12-31T05:09:18.388626+00:00",
+      },
+    ],
+  });
+  const customer = await client().fetchQuery(customerQuery("u1"));
+  expect(customer.recentBookings[0]).toMatchObject({ company: "VIP", route: "Accra to Kumasi" });
+});
+
+it("reads payments nobody finished, and what companies are owed", async () => {
+  answer("get", "/admin/transactions", {
+    items: [
+      {
+        id: "x1",
+        reference: "FK-1",
+        status: "pending",
+        method: null,
+        amount: ghs(11933),
+        paystackFee: null,
+        bookings: [{ id: "k1", companyId: "c1", amount: ghs(11933), commission: ghs(1170) }],
+        customer: { id: "u1", name: "John Doe" },
+        createdAt: "2026-12-31T13:16:26.190990+00:00",
+      },
+    ],
+    total: 1,
+  });
+  expect((await client().fetchQuery(transactionsQuery({}))).items[0]?.method).toBeNull();
+  const none = ghs(0);
+  const sums = { gross: none, refunds: none, commission: none, net: none };
+  answer("get", "/admin/settlements", {
+    items: [
+      { companyId: "c1", name: "VIP", verified: false, ...sums, paidOut: none, balance: none },
+    ],
+  });
+  const dates = { from: "2026-12-01", to: "2026-12-31" };
+  const owed = await client().fetchQuery(settlementsQuery(dates));
+  expect(owed.items[0]?.company).toEqual({ id: "c1", name: "VIP" });
+});
+
+it("doesn't call dates without a check a match", async () => {
+  const reply = { code: "not_found", message: "No reconciliation covers this period." };
+  answer("get", "/admin/reconciliation", reply, 404);
+  const dates = { from: "2026-12-01", to: "2026-12-31" };
+  const found = await client().fetchQuery(reconciliationQuery(dates));
+  expect(found.checkedAt).toBeNull();
 });

@@ -546,7 +546,16 @@ export function createOperations(
       return json({
         ...customer,
         bookings: bookings.length,
-        recentBookings: bookings.slice(0, 20),
+        recentBookings: bookings
+          .slice(0, 20)
+          .map(({ id, reference, company, trip, status, history }) => ({
+            id,
+            reference,
+            company: company.name,
+            route: `${trip.route.origin} to ${trip.route.destination}`,
+            createdAt: history[0]?.at ?? trip.departsAt,
+            status,
+          })),
       });
     }),
     http.put<

@@ -81,7 +81,7 @@ export const companiesQuery = (filters: CompanyFilters) =>
 export const companyListQuery = (filters: CompanyFilters) =>
   companiesQuery({ ...filters, limit: 10 });
 /** Companies waiting for a decision. */
-export const pendingCompaniesQuery = companiesQuery({ status: "pending_review" });
+export const pendingCompaniesQuery = companiesQuery({ status: "pending_review", limit: 1 });
 /** For filters and names. They rarely change, and a change made here loads them again. */
 export const allCompaniesQuery = { ...companiesQuery({ limit: 100 }), staleTime: 5 * 60_000 };
 export const companyQuery = (companyId: string) =>
@@ -96,11 +96,10 @@ export interface NewCompany {
   invite: boolean;
 }
 
-// The backend's schema has `phone` where its example has `ownerPhone`.
 export const createCompany = (body: NewCompany) =>
   authenticated("/admin/companies", z.object({ id: z.string() }), {
     method: "POST",
-    body: { ...body, phone: body.ownerPhone },
+    body,
   });
 
 export type DocumentInput = Omit<NonNullable<Company["documents"]>[number], "state">;
@@ -118,7 +117,7 @@ export async function updateCompany(
     method: "PATCH",
     body,
   });
-  // The backend's schema for this leaves these out, and it ignores what it doesn't know.
+  // On 1 January 2027 the server still ignored these; the backend is adding them.
   const lost = (Object.keys(officialNames) as (keyof typeof officialNames)[])
     .filter((key) => body[key] !== undefined && (saved[key] ?? "") !== body[key])
     .map((key) => officialNames[key] as string);
@@ -128,21 +127,13 @@ export async function updateCompany(
   return saved;
 }
 
-const results = {
-  approve: "active",
-  reject: "rejected",
-  suspend: "suspended",
-  reactivate: "active",
-} as const satisfies Record<CompanyAction, CompanyStatus>;
-
-/** The backend's schema asks for the new `status`, its example for the `action`. It gets both. */
 export const changeCompanyStatus = (
   companyId: string,
-  { action, reason }: { action: CompanyAction; reason?: string },
+  body: { action: CompanyAction; reason?: string },
 ) =>
   authenticated(`/admin/companies/${companyId}/status`, company, {
     method: "POST",
-    body: { action, status: results[action], reason },
+    body,
   });
 
 export const companyUsersQuery = (companyId: string) =>
@@ -152,19 +143,10 @@ export const companyUsersQuery = (companyId: string) =>
       authenticated(`/admin/companies/${companyId}/users`, itemsOf(staffUser), { signal }),
   });
 
-export type CompanyUserAction = "activate" | "deactivate" | "send_password_reset";
-/**
- * The schema only says `action` is text, without its values. These names are our guess, to confirm
- * with the backend (docs/PLAN.md, section 8). The described fields go along.
- */
-const userActions = {
-  activate: { status: "active" },
-  deactivate: { status: "inactive" },
-  send_password_reset: { sendPasswordReset: true },
-} as const satisfies Record<CompanyUserAction, object>;
+export type CompanyUserChange = { status: "active" | "inactive" } | { sendPasswordReset: true };
 
-export const updateCompanyUser = (companyId: string, userId: string, action: CompanyUserAction) =>
-  authenticated(`/admin/companies/${companyId}/users/${userId}/actions`, z.unknown(), {
-    method: "POST",
-    body: { action, ...userActions[action] },
+export const updateCompanyUser = (companyId: string, userId: string, body: CompanyUserChange) =>
+  authenticated(`/admin/companies/${companyId}/users/${userId}`, z.unknown(), {
+    method: "PATCH",
+    body,
   });
