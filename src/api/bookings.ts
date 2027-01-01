@@ -3,7 +3,16 @@ import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated, session } from "@/auth";
 import { type Money, money } from "./client";
-import { adapted, changed, companyOf, named, oneQuery, pagedQuery, pageOf } from "./paged";
+import {
+  adapted,
+  changed,
+  companyOf,
+  isObject,
+  named,
+  oneQuery,
+  pagedQuery,
+  pageOf,
+} from "./paged";
 
 /** `pending_payment` is booked but not paid. The server clears it when the seats are released. */
 export const bookingStatus = z.enum([
@@ -43,8 +52,6 @@ const booking = z.object({
   total: money.optional(),
 });
 export type Booking = z.infer<typeof booking>;
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 /** The server puts the cities on the trip itself, and the boarding point in an object. */
 const flattened = (raw: Record<string, unknown>) => {
   const { trip, boardingPoint } = raw;
@@ -55,7 +62,6 @@ const flattened = (raw: Record<string, unknown>) => {
         trip: { ...trip, route: { origin: trip.origin, destination: trip.destination } },
       }),
     ...(isObject(boardingPoint) && { boardingPoint: boardingPoint.name }),
-    messages: raw.messages ?? raw.messagesSent,
   };
 };
 const bookingReply = adapted(flattened, booking);
@@ -79,7 +85,6 @@ const bookingDetails = booking.extend({
       }),
     )
     .default([]),
-  messages: z.array(z.object({ at: time, channel: z.string(), text: z.string() })).default([]),
 });
 export type BookingDetails = z.infer<typeof bookingDetails>;
 

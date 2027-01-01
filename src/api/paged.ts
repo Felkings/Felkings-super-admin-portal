@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticated } from "@/auth";
 
 type Fields = Record<string, unknown>;
-const isObject = (value: unknown): value is Fields =>
+export const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Reads a record after renaming the server's fields to the ones the portal uses. */

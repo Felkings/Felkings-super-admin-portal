@@ -26,6 +26,7 @@ import { submitInvite } from "./invites";
 import { contentQuery, settingsQuery, updateFaqs, updateLegalText } from "./settings";
 import { staffQuery, updateStaff } from "./staff";
 import { createStation, stationsQuery } from "./stations";
+import { tripQuery, tripsQuery } from "./trips";
 
 const server = setupServer();
 beforeAll(() => server.listen());
@@ -318,10 +319,48 @@ it("reads bookings, also before they're paid", async () => {
   answer("get", "/admin/bookings", { items: [unpaid], total: 1 });
   const page = await client().fetchQuery(bookingsQuery({}));
   expect(page.items[0]?.trip.route).toEqual({ origin: "Accra", destination: "Kumasi" });
+  const sms = { channel: "sms", to: "+2332****567", template: "transactional", status: "sent" };
   const payment = { id: "x1", reference: "FK-1", amount: ghs(11933), status: "pending" };
-  answer("get", "/admin/bookings/k1", { ...unpaid, payment, refunds: [], messagesSent: [] });
+  answer("get", "/admin/bookings/k1", { ...unpaid, payment, refunds: [], messagesSent: [sms] });
   const one = await client().fetchQuery(bookingQuery("k1"));
-  expect(one).toMatchObject({ boardingPoint: "Achimota", status: "pending_payment", messages: [] });
+  expect(one).toMatchObject({ boardingPoint: "Achimota", status: "pending_payment" });
+});
+
+it("reads a late trip, where its bus was last seen, and the driver's report", async () => {
+  const late = {
+    id: "t1",
+    company: { id: "c1", name: "VIP" },
+    route: { id: "r1", origin: "Accra", destination: "Kumasi" },
+    departsAt: "2027-01-02T08:30:00Z",
+    timetableDepartsAt: "2027-01-02T08:00:00Z",
+    status: "in_progress",
+    staff: [],
+    sold: 1,
+    held: 0,
+    blocked: 0,
+    openReports: 1,
+    delay: { minutes: 30, reason: "Traffic" },
+    position: { latitude: 5.5, longitude: -0.2, recordedAt: "2027-01-02T09:00:00.496000Z" },
+  };
+  answer("get", "/admin/trips", { items: [late], total: 1 });
+  const expected = {
+    delay: { minutes: 30, departsAt: "2027-01-02T08:00:00Z" },
+    position: { updatedAt: "2027-01-02T09:00:00.496000Z" },
+  };
+  expect((await client().fetchQuery(tripsQuery({}))).items[0]).toMatchObject(expected);
+  const report = {
+    id: "p1",
+    kind: "delay",
+    reason: "Traffic",
+    status: "open",
+    reportedBy: "VIP Driver",
+    createdAt: "2027-01-02T08:10:00.000429+00:00",
+  };
+  answer("get", "/admin/trips/t1", { ...late, reports: [report] });
+  expect(await client().fetchQuery(tripQuery("t1"))).toMatchObject({
+    ...expected,
+    reports: [{ note: "Traffic", reportedBy: "VIP Driver" }],
+  });
 });
 
 it("reads a customer's latest bookings", async () => {

@@ -109,7 +109,7 @@ function TripView({ trip }: { trip: TripDetails }) {
                     </p>
                     {report.note && <p className="mt-1">{report.note}</p>}
                     <p className="mt-1 text-muted-foreground text-xs">
-                      {report.reportedBy.name}, {formatDate(report.createdAt, "time")}
+                      {report.reportedBy}, {formatDate(report.createdAt, "time")}
                     </p>
                   </li>
                 ))}

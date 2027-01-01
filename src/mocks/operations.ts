@@ -181,9 +181,7 @@ export function seed() {
           delay: {
             minutes: late,
             reason: "Traffic",
-            leaving: true,
             departsAt: iso(starts),
-            arrivesAt: iso(starts + hours * HOUR),
           },
         }),
         ...(status === "in_progress" && {
@@ -197,7 +195,7 @@ export function seed() {
                 id: `rep_${i}`,
                 kind: "delay",
                 note: "Heavy traffic leaving the station",
-                reportedBy: { id: driver.id, name: driver.name },
+                reportedBy: driver.name,
                 createdAt: iso(starts - HOUR),
                 status: status === "completed" ? "closed" : "open",
               },
@@ -265,7 +263,6 @@ export function seed() {
       paidAt: iso(paid),
       payment: { reference: `pay_${(i * 7919 + 4096).toString(16)}` },
       refunds: status === "cancelled" ? [refund] : [],
-      messages: [{ at: iso(paid + 60_000), channel: "sms", text: "Your ticket is booked." }],
       history: [
         { at: iso(paid), event: "paid", by: "customer" },
         ...(status === "cancelled"

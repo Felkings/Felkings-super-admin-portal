@@ -1,7 +1,7 @@
 // docs/portal-api.md, sections 9 and 14.
 import { z } from "zod";
 import { money } from "./client";
-import { adapted, companyOf, named, oneQuery, pagedQuery } from "./paged";
+import { adapted, companyOf, isObject, named, oneQuery, pagedQuery } from "./paged";
 
 const status = z.enum(["scheduled", "in_progress", "completed", "cancelled"]);
 export type TripStatus = z.infer<typeof status>;
@@ -29,9 +29,7 @@ const trip = z.object({
     .object({
       minutes: z.int(),
       reason: z.string().nullish(),
-      leaving: z.boolean(),
       departsAt: time,
-      arrivesAt: time.nullish(),
     })
     .nullish(),
   startedAt: time.nullish(),
@@ -45,14 +43,30 @@ const report = z.object({
   kind: z.enum(["delay", "breakdown", "incident"]),
   canContinue: z.boolean().optional(),
   note: z.string().nullish(),
-  reportedBy: named,
+  reportedBy: z.string(),
   createdAt: time,
   status: z.enum(["open", "closed"]),
 });
-const people = (raw: Record<string, unknown>) => ({
-  ...companyOf(raw),
-  staff: Array.isArray(raw.staff) ? raw.staff : [],
-});
+/** The server keeps the timetable on the trip, and says when a position was recorded, not updated. */
+const reshaped = (raw: Record<string, unknown>) => {
+  const { delay, position, staff, reports } = raw;
+  return {
+    ...companyOf(raw),
+    staff: Array.isArray(staff) ? staff : [],
+    ...(isObject(delay) && { delay: { departsAt: raw.timetableDepartsAt, ...delay } }),
+    ...(isObject(position) && { position: { updatedAt: position.recordedAt, ...position } }),
+    ...(Array.isArray(reports) && { reports: reports.map(reportOf) }),
+  };
+};
+/** The server sends the driver's name alone, and the note as `reason`. */
+const reportOf = (raw: unknown) =>
+  isObject(raw)
+    ? {
+        ...raw,
+        note: raw.note ?? raw.reason,
+        reportedBy: isObject(raw.reportedBy) ? raw.reportedBy.name : raw.reportedBy,
+      }
+    : raw;
 // The contract says a trip has its driver reports, but not under which name.
 const tripDetails = trip.extend({ reports: z.array(report).default([]) });
 export type TripDetails = z.infer<typeof tripDetails>;
@@ -69,7 +83,7 @@ export interface TripFilters {
 }
 
 export const tripsQuery = (filters: TripFilters) =>
-  pagedQuery("trips", "/admin/trips", adapted(people, trip), filters);
+  pagedQuery("trips", "/admin/trips", adapted(reshaped, trip), filters);
 
 /** Home shows both of these. `total` counts every match, so one row is enough for a number. */
 export const tripsToCheckQuery = (from: string) =>
@@ -77,4 +91,4 @@ export const tripsToCheckQuery = (from: string) =>
 export const tripsUnderWayQuery = tripsQuery({ status: "in_progress", limit: 4 });
 
 export const tripQuery = (id: string) =>
-  oneQuery("trips", "/admin/trips", adapted(people, tripDetails), id);
+  oneQuery("trips", "/admin/trips", adapted(reshaped, tripDetails), id);
