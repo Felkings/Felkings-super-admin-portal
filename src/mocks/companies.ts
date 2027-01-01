@@ -199,7 +199,7 @@ export function createCompanies(tools: Tools) {
     http.post(`${baseUrl}/company-invites/:token/files`, ({ request, params }) =>
       invited(readSample(), params.token) ? store(request) : expired(),
     ),
-    http.post(`${baseUrl}/company-invites/:token/submit`, async ({ request, params }) => {
+    http.post(`${baseUrl}/company-invites/:token`, async ({ request, params }) => {
       const { documents, ...details } = (await request.json()) as { documents: DocumentInput[] };
       return changeSample((sample) => {
         const company = invited(sample, params.token);

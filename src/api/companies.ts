@@ -36,7 +36,7 @@ const companyFields = z.object({
   ...profile,
   status,
   statusReason: z.string().nullish(),
-  // The backend doesn't send the owner, documents or counts yet. Missing means unknown, not none.
+  // Missing means unknown, not none.
   owner: z.object({ id: z.string(), name: z.string(), email: z.string() }).optional(),
   documents: z
     .array(
@@ -117,7 +117,7 @@ export async function updateCompany(
     method: "PATCH",
     body,
   });
-  // On 1 January 2027 the server still ignored these; the backend is adding them.
+  // An earlier server accepted these without saving them.
   const lost = (Object.keys(officialNames) as (keyof typeof officialNames)[])
     .filter((key) => body[key] !== undefined && (saved[key] ?? "") !== body[key])
     .map((key) => officialNames[key] as string);

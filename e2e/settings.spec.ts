@@ -124,25 +124,3 @@ test("when our team approves refunds, a cancelled booking waits for approval", a
   await expect(row).toContainText("Approved by Esi Boateng");
   await expect(row.getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
-
-test("booking limits, app versions and pausing the app can be changed", async ({ page }) => {
-  await logIn(page, undefined, "/admin/settings");
-  await page.getByRole("button", { name: "Change: Booking limits" }).click();
-  await dialog(page).getByLabel("Most seats in one booking").fill("21");
-  await dialog(page).getByRole("button", { name: "Save" }).click();
-  await expect(dialog(page).getByText("Enter a whole number from 1 to 20.")).toBeVisible();
-  await dialog(page).getByLabel("Most seats in one booking").fill("5");
-  await dialog(page).getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Up to 5 seats in one booking")).toBeVisible();
-
-  await page.getByRole("button", { name: "Change: Oldest app version allowed" }).click();
-  await dialog(page).getByLabel("iPhone").fill("1.2.0");
-  await dialog(page).getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("iPhone: 1.2.0")).toBeVisible();
-
-  await page.getByRole("button", { name: "Change: Pausing the app" }).click();
-  await dialog(page).getByLabel("The app is paused").check();
-  await dialog(page).getByLabel("Message").fill("Back at 6 pm.");
-  await dialog(page).getByRole("button", { name: "Pause the app" }).click();
-  await expect(page.getByText("The app is paused. Back at 6 pm.")).toBeVisible();
-});

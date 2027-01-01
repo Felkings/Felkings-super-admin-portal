@@ -119,10 +119,10 @@ it("says so when the server drops part of a change", async () => {
     updateCompany("c1", { documents: [{ type: "operating_licence", fileId: "f" }] }),
   ).rejects.toMatchObject({ code: "not_saved" });
   await expect(updateCompany("c1", { name: "VIP" })).resolves.toMatchObject({ name: "VIP" });
-  answer("post", "/admin/buses/b1/suspend", { ...bus, status: "suspended" });
+  answer("put", "/admin/buses/b1/suspension", { ...bus, status: "suspended" });
   await expect(suspendBus("b1", { suspended: false })).rejects.toMatchObject({ code: "not_saved" });
   // What the server really calls a suspended bus, also when asked to lift it.
-  answer("post", "/admin/buses/b1/suspend", { ...bus, status: "maintenance" });
+  answer("put", "/admin/buses/b1/suspension", { ...bus, status: "maintenance" });
   await expect(suspendBus("b1", { suspended: false })).rejects.toMatchObject({ code: "not_saved" });
   await expect(suspendBus("b1", { suspended: true, reason: "Brakes" })).resolves.toMatchObject({
     company: { id: "c1", name: "VIP" },
@@ -201,40 +201,30 @@ it("reads and sends station positions as decimals in text", async () => {
 });
 
 it("treats unwritten terms as empty, and saves terms and FAQs at their own addresses", async () => {
-  answer("get", "/admin/content/terms", { code: "not_found", message: "Not found." }, 404);
-  answer("get", "/admin/faqs", []);
+  answer("get", "/admin/content", { terms: null, privacy: null, faqs: [] });
   const content = await client().fetchQuery(contentQuery);
   expect(content.terms).toEqual({ version: 0, body: "", updatedAt: null });
   const page = answer("put", "/admin/content/terms", {});
-  await updateLegalText("terms", { title: undefined, body: "Be kind." });
-  expect(page.body).toEqual({ title: "Terms", body: "Be kind.", isPublished: true });
-  const faqs = answer("put", "/admin/faqs", []);
+  await updateLegalText("terms", "Be kind.");
+  expect(page.body).toEqual({ body: "Be kind." });
+  const faqs = answer("put", "/admin/content/faqs", []);
   await updateFaqs([{ question: "Q", answer: "A", audience: "app" }]);
-  expect(faqs.body).toEqual({
-    faqs: [{ question: "Q", answer: "A", audience: "app", isPublished: true }],
-  });
+  expect(faqs.body).toEqual({ items: [{ question: "Q", answer: "A", audience: "app" }] });
 });
 
-it("reads the backend's settings", async () => {
+it("reads settings the server hasn't filled in yet", async () => {
   answer("get", "/admin/settings", {
-    appMinVersionIos: "",
-    appMinVersionAndroid: "",
-    maintenanceMode: false,
-    maintenanceMessage: "",
-    paystackFeeCapPesewas: null,
-    paystackFeePercent: "0.0195",
-    paystackLocalFeeFlatPesewas: 0,
-    defaultCommissionPercent: "8.00",
-    maxSeatsPerBooking: 6,
     seatHoldMinutes: 10,
-    cancellationCutoffHours: 2,
-    updatedAt: "2026-12-01T00:00:00Z",
+    defaultPolicy: {},
+    refundApproval: "automatic",
+    payoutSchedule: {},
+    support: {},
+    paystackFeePercent: 1.95,
   });
   const settings = await client().fetchQuery(settingsQuery);
-  expect(settings.maxSeatsPerBooking).toBe(6);
-  expect(settings.refundApproval).toBeUndefined();
-  // 0.0195 would read as almost nothing.
-  expect(settings.paystackFeePercent).toBeUndefined();
+  expect(settings.defaultPolicy).toBeUndefined();
+  expect(settings.support).toBeUndefined();
+  expect(settings.paystackFeePercent).toBe(1.95);
 });
 
 it("reads the activity log, even with entries inside lists", async () => {
@@ -264,8 +254,8 @@ it("reads the activity log, even with entries inside lists", async () => {
   });
 });
 
-it("sends invitation details to the submit address", async () => {
-  const sent = answer("post", "/company-invites/t1/submit", null, 204);
+it("sends invitation details", async () => {
+  const sent = answer("post", "/company-invites/t1", null, 204);
   await submitInvite("t1", {
     legalName: "VIP Ltd",
     registrationNumber: "CS1",

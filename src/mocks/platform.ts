@@ -300,29 +300,20 @@ export function createPlatform(tools: Tools, db: Database) {
       return json(Object.assign(db.settings, change));
     }),
 
-    http.get<{ page: string }>(`${admin}/content/:page`, ({ request, params }) => {
-      const refused = guard(request, true);
-      if (refused) return refused;
-      const { page } = params;
-      return page === "terms" || page === "privacy" ? json(texts[page]) : missing();
-    }),
+    http.get(`${admin}/content`, ({ request }) => guard(request, true) ?? json({ ...texts, faqs })),
     http.put<{ page: string }>(`${admin}/content/:page`, async ({ request, params }) => {
       const refused = guard(request, true);
       if (refused) return refused;
+      if (params.page === "faqs") {
+        const { items } = (await request.json()) as { items: Omit<Faq, "id">[] };
+        faqs = items.map((item) => ({ ...item, id: `faq_${nextId++}` }));
+        return json(faqs);
+      }
       if (params.page !== "terms" && params.page !== "privacy") return missing();
-      const { title, body } = (await request.json()) as { title: string; body: string };
-      if (!title) return problem(422, "invalid", "A title is required.");
+      const { body } = (await request.json()) as { body: string };
       const old = texts[params.page];
-      texts[params.page] = { version: old.version + 1, title, body, updatedAt: ago(0) };
+      texts[params.page] = { version: old.version + 1, body, updatedAt: ago(0) };
       return json(texts[params.page]);
-    }),
-    http.get(`${admin}/faqs`, ({ request }) => guard(request, true) ?? json(faqs)),
-    http.put(`${admin}/faqs`, async ({ request }) => {
-      const refused = guard(request, true);
-      if (refused) return refused;
-      const input = (await request.json()) as { faqs: Omit<Faq, "id">[] };
-      faqs = input.faqs.map((item) => ({ ...item, id: `faq_${nextId++}` }));
-      return json(faqs);
     }),
 
     list(

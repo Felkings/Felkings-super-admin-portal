@@ -34,7 +34,7 @@ const busFields = z.object({
       z.object({
         type: z.enum(["insurance", "roadworthy"]),
         fileId: z.string(),
-        expiresOn: z.iso.date().optional(),
+        expiresOn: z.iso.date().nullish(),
         state: documentState,
       }),
     )
@@ -84,7 +84,6 @@ const local = (text: string) => plain(text).replace(/^(233|0)(?=\d)/, "");
 
 /**
  * An ignored filter looks like a result, so a row that doesn't fit means the filter didn't work.
- * On 1 January 2027 the server still ignored most of these; the backend is adding them.
  */
 export function checkFilters<Row extends { status: FleetStatus; documents?: unknown[] }>(
   rows: Row[],
@@ -148,8 +147,8 @@ async function suspend<Item extends { status: FleetStatus }>(
   schema: z.ZodType<Item>,
   body: Suspension,
 ) {
-  const saved = await authenticated(`${path}/suspend`, schema, { method: "POST", body });
-  // On 1 January 2027 the server didn't read `suspended` yet, so lifting one might not work.
+  const saved = await authenticated(`${path}/suspension`, schema, { method: "PUT", body });
+  // An earlier server left a bus in `maintenance` when its suspension was lifted.
   const stopped = saved.status === "suspended" || saved.status === "maintenance";
   if (stopped !== body.suspended) {
     throw notSaved(body.suspended ? "the suspension" : "the end of the suspension");

@@ -50,4 +50,4 @@ export const uploadInviteFile = (token: string, file: File) =>
   });
 
 export const submitInvite = (token: string, body: InviteDetails) =>
-  request(`${path(token)}/submit`, z.unknown(), { method: "POST", body });
+  request(path(token), z.unknown(), { method: "POST", body });

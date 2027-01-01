@@ -116,7 +116,7 @@ function LegalEditor({ page, text }: { page: LegalPage; text: LegalText }) {
             title: `Save version ${text.version + 1}?`,
             text: "Everyone sees the new text the next time they open the app.",
             submitLabel: "Save new version",
-            run: () => updateLegalText(page, { title: text.title, body }),
+            run: () => updateLegalText(page, body),
             done: "The new version is saved.",
           }}
           refresh={["content"]}

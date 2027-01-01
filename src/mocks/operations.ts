@@ -321,12 +321,6 @@ export function seed() {
 
   const settings: Settings = {
     seatHoldMinutes: 10,
-    maxSeatsPerBooking: 8,
-    cancellationCutoffHours: 2,
-    maintenanceMode: false,
-    maintenanceMessage: "",
-    appMinVersionIos: "1.0.0",
-    appMinVersionAndroid: "1.0.0",
     defaultPolicy: {
       cancellation: [
         { hoursBefore: 24, refundPercent: 90 },
@@ -366,8 +360,8 @@ export function createOperations(
   }
 
   function suspension<Item extends Bus | CrewMember>(path: string, items: Item[]) {
-    return http.post<{ id: string }, Suspension>(
-      `${baseUrl}/admin/${path}/:id/suspend`,
+    return http.put<{ id: string }, Suspension>(
+      `${baseUrl}/admin/${path}/:id/suspension`,
       async ({ request, params }) => {
         const refused = guard(request, true);
         if (refused) return refused;

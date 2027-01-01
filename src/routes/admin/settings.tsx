@@ -6,15 +6,12 @@ import { Page } from "@/components/layout/page";
 import { RecordPage } from "@/components/layout/record-page";
 import { Button } from "@/components/ui/button";
 import {
-  LimitsDialog,
-  MaintenanceDialog,
   PayoutDayDialog,
   PolicyDialog,
   RefundDialog,
   refundApprovals,
   SeatHoldDialog,
   SupportDialog,
-  VersionsDialog,
 } from "@/features/settings/dialogs";
 import { dayNames, ruleSentences } from "@/features/settings/rules";
 import { opening } from "@/lib/opening";
@@ -34,9 +31,6 @@ const dialogs = {
   refunds: RefundDialog,
   payout: PayoutDayDialog,
   support: SupportDialog,
-  limits: LimitsDialog,
-  versions: VersionsDialog,
-  maintenance: MaintenanceDialog,
 };
 
 function SettingsPage() {
@@ -47,24 +41,13 @@ function SettingsPage() {
       {(settings) => {
         const { defaultPolicy, refundApproval, payoutSchedule, support } = settings;
         const reschedule = defaultPolicy?.reschedule;
-        // Only what the server sends: a setting it doesn't know can't be changed.
+        // What the server hasn't filled in is left out.
         return (
           <Page title="General settings" description="How the app works for everyone.">
             <ul className="divide-y overflow-hidden surface rounded-2xl">
               <Setting title="Keeping seats during payment" onChange={() => setOpen("hold")}>
                 {settings.seatHoldMinutes} minutes
               </Setting>
-              {settings.maxSeatsPerBooking !== undefined &&
-                settings.cancellationCutoffHours !== undefined && (
-                  <Setting title="Booking limits" onChange={() => setOpen("limits")}>
-                    <span className="block">
-                      Up to {settings.maxSeatsPerBooking} seats in one booking
-                    </span>
-                    <span className="block">
-                      Cancelling closes {settings.cancellationCutoffHours} hours before leaving
-                    </span>
-                  </Setting>
-                )}
               {defaultPolicy && reschedule && (
                 <Setting title="Cancelling and changing trips" onChange={() => setOpen("policy")}>
                   {ruleSentences(defaultPolicy.cancellation).map((sentence) => (
@@ -79,11 +62,9 @@ function SettingsPage() {
                   </span>
                 </Setting>
               )}
-              {refundApproval && (
-                <Setting title="Who approves refunds" onChange={() => setOpen("refunds")}>
-                  {refundApprovals[refundApproval].label}. {refundApprovals[refundApproval].text}
-                </Setting>
-              )}
+              <Setting title="Who approves refunds" onChange={() => setOpen("refunds")}>
+                {refundApprovals[refundApproval].label}. {refundApprovals[refundApproval].text}
+              </Setting>
               {payoutSchedule && (
                 <Setting title="When companies are paid" onChange={() => setOpen("payout")}>
                   Every {dayNames[payoutSchedule.day]}
@@ -99,20 +80,6 @@ function SettingsPage() {
               {settings.paystackFeePercent !== undefined && (
                 <Setting title="Paystack's fee">
                   {settings.paystackFeePercent}% of each payment. Paystack sets this.
-                </Setting>
-              )}
-              {settings.appMinVersionIos !== undefined &&
-                settings.appMinVersionAndroid !== undefined && (
-                  <Setting title="Oldest app version allowed" onChange={() => setOpen("versions")}>
-                    <span className="block">iPhone: {settings.appMinVersionIos || "Any"}</span>
-                    <span className="block">Android: {settings.appMinVersionAndroid || "Any"}</span>
-                  </Setting>
-                )}
-              {settings.maintenanceMode !== undefined && (
-                <Setting title="Pausing the app" onChange={() => setOpen("maintenance")}>
-                  {settings.maintenanceMode
-                    ? `The app is paused. ${settings.maintenanceMessage ?? ""}`
-                    : "The app is running."}
                 </Setting>
               )}
             </ul>
