@@ -23,6 +23,21 @@ rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
 cpSync("dist", `${output}/static`, { recursive: true });
 
+// Only the portal's own scripts and requests. Styles can be inline: charts and messages set theirs so.
+// Logos and photos come from the server's file storage, which can be on any https address.
+const contentPolicy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const routes = [
   {
     src: "^/assets/.*$",
@@ -32,7 +47,7 @@ const routes = [
   {
     src: "^/.*$",
     headers: {
-      "Content-Security-Policy": "frame-ancestors 'none'",
+      "Content-Security-Policy": contentPolicy,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "strict-origin-when-cross-origin",
     },
