@@ -121,6 +121,9 @@ it("says so when the server drops part of a change", async () => {
   await expect(updateCompany("c1", { name: "VIP" })).resolves.toMatchObject({ name: "VIP" });
   answer("post", "/admin/buses/b1/suspend", { ...bus, status: "suspended" });
   await expect(suspendBus("b1", { suspended: false })).rejects.toMatchObject({ code: "not_saved" });
+  // What the server really calls a suspended bus, also when asked to lift it.
+  answer("post", "/admin/buses/b1/suspend", { ...bus, status: "maintenance" });
+  await expect(suspendBus("b1", { suspended: false })).rejects.toMatchObject({ code: "not_saved" });
   await expect(suspendBus("b1", { suspended: true, reason: "Brakes" })).resolves.toMatchObject({
     company: { id: "c1", name: "VIP" },
   });

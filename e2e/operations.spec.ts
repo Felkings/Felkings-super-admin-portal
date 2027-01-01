@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { addDays, today } from "../src/lib/dates";
 import { logIn } from "./helpers";
 
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -45,6 +46,8 @@ test("a missed booking moves to another trip", async ({ page }) => {
   await logIn(page, undefined, "/admin/bookings?search=KUM-ACC-8L6W");
   await page.getByRole("link", { name: "Abena Sarpong" }).click();
   await page.getByRole("button", { name: "Move to another trip" }).click();
+  await expect(dialog(page).getByText(/^No other trip on this route/)).toBeVisible();
+  await dialog(page).getByLabel("Leaving from").fill(addDays(today(), 3));
   await dialog(page).getByRole("radio").first().check();
   await dialog(page).getByLabel("Reason").fill("Our delay notice was wrong");
   await dialog(page).getByRole("button", { name: "Move booking" }).click();

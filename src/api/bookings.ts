@@ -61,7 +61,7 @@ const flattened = (raw: Record<string, unknown>) => {
 const bookingReply = adapted(flattened, booking);
 
 const bookingDetails = booking.extend({
-  boardingPoint: z.string(),
+  boardingPoint: z.string().nullish(),
   commission: money.optional(),
   paymentMethod: z.string().nullish(),
   paidAt: time.nullish(),
