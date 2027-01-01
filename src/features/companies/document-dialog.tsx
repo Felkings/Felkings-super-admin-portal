@@ -34,9 +34,9 @@ export function DocumentDialog({ company, type, onClose }: DocumentDialogProps) 
       // The API replaces the whole list, so the other document goes along.
       updateCompany(company.id, {
         documents: [
-          ...(company.documents ?? [])
-            .filter((document) => document.type !== type)
-            .map(({ state: _, ...document }) => document),
+          ...(company.documents ?? []).flatMap(({ state: _, fileId, ...document }) =>
+            document.type !== type && fileId ? [{ ...document, fileId }] : [],
+          ),
           { type, fileId, ...(expires && { expiresOn }) },
         ],
       }),

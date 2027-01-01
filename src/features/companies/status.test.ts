@@ -21,4 +21,6 @@ it("lists what a company hasn't provided", () => {
     counts: { buses: 0, crew: 0, upcomingTrips: 0 },
   };
   expect(missingFrom(bare)).toEqual(["legal name", "business registration", "registration number"]);
+  const lost = [{ type: "operating_licence" as const, fileId: null, state: "valid" as const }];
+  expect(missingFrom({ ...bare, documents: lost })).toContain("operating licence");
 });

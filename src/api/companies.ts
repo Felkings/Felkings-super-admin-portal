@@ -42,7 +42,8 @@ const companyFields = z.object({
     .array(
       z.object({
         type: documentType,
-        fileId: z.string(),
+        /** Null when the server has lost the file. */
+        fileId: z.string().nullish(),
         expiresOn: optionalText,
         state: documentState,
       }),
@@ -102,7 +103,11 @@ export const createCompany = (body: NewCompany) =>
     body,
   });
 
-export type DocumentInput = Omit<NonNullable<Company["documents"]>[number], "state">;
+export interface DocumentInput {
+  type: DocumentType;
+  fileId: string;
+  expiresOn?: string;
+}
 
 const officialNames = {
   legalName: "the legal name",

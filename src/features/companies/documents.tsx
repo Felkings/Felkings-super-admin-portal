@@ -47,6 +47,7 @@ export function Documents({ company, canEdit }: { company: Company; canEdit: boo
         {documentTypes.map((type) => {
           const document = documents.find((entry) => entry.type === type);
           const expired = document?.state === "expired";
+          const fileId = document?.fileId;
           return (
             <li key={type} className="flex flex-wrap items-center gap-3 px-5 py-4">
               <FileText aria-hidden className="size-5 shrink-0 text-muted-foreground" />
@@ -57,17 +58,19 @@ export function Documents({ company, canEdit }: { company: Company; canEdit: boo
                 >
                   {!document
                     ? "Not provided"
-                    : document.expiresOn
-                      ? `${expired ? "Expired" : "Expires"} ${formatDate(document.expiresOn)}`
-                      : "Provided"}
+                    : !fileId
+                      ? "The file is missing. Add it again."
+                      : document.expiresOn
+                        ? `${expired ? "Expired" : "Expires"} ${formatDate(document.expiresOn)}`
+                        : "Provided"}
                 </span>
               </span>
-              {document && (
+              {fileId && (
                 <Button
                   variant="outline"
                   size="sm"
                   disabled={open.isPending}
-                  onClick={() => open.mutate(document.fileId)}
+                  onClick={() => open.mutate(fileId)}
                 >
                   Open <ExternalLink />
                   <span className="sr-only">{documentNames[type]}</span>
@@ -75,7 +78,7 @@ export function Documents({ company, canEdit }: { company: Company; canEdit: boo
               )}
               {canEdit && (
                 <Button variant="outline" size="sm" onClick={() => setEditing(type)}>
-                  {document ? "Replace" : "Add"}
+                  {fileId ? "Replace" : "Add"}
                   <span className="sr-only">{documentNames[type]}</span>
                 </Button>
               )}

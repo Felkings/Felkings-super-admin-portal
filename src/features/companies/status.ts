@@ -41,7 +41,7 @@ export function missingFrom(company: Company): string[] {
     return [...missingDetails(company), "the documents, which the server doesn't send yet"];
   }
   const missing = documentTypes
-    .filter((type) => !documents.some((document) => document.type === type))
+    .filter((type) => !documents.some((document) => document.type === type && document.fileId))
     .map((type) => documentNames[type].toLowerCase());
   if (!company.legalName) missing.unshift("legal name");
   if (!company.registrationNumber) missing.push("registration number");

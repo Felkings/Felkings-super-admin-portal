@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CircleCheck, CircleX, Clock, Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { type Announcement, announcementsQuery, canSendAnnouncements } from "@/api/announcements";
+import { type Announcement, announcementsQuery } from "@/api/announcements";
 import { useCompanyName } from "@/components/filters/company-filter";
 import { Page } from "@/components/layout/page";
 import type { Column } from "@/components/lists/data-table";
@@ -95,7 +95,7 @@ function AnnouncementsPage() {
       header: "People",
       numeric: true,
       cell: (row) =>
-        row.recipients == null ? (
+        row.recipients == null || row.status === "scheduled" ? (
           <span className="text-muted-foreground">Not yet</span>
         ) : (
           count.format(row.recipients)
@@ -106,17 +106,11 @@ function AnnouncementsPage() {
   return (
     <Page
       title="Announcements"
-      description={
-        canSendAnnouncements
-          ? "Messages to customers, drivers, boarding staff or bus companies."
-          : "Sending is turned off until the server can send to chosen companies only."
-      }
+      description="Messages to customers, drivers, boarding staff or bus companies."
       actions={
-        canSendAnnouncements && (
-          <Button onClick={() => setWriting(true)}>
-            <Plus /> New announcement
-          </Button>
-        )
+        <Button onClick={() => setWriting(true)}>
+          <Plus /> New announcement
+        </Button>
       }
     >
       <ListCard

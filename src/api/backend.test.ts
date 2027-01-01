@@ -98,6 +98,21 @@ it("reads companies as a bare list, without owner, documents or counts", async (
   expect(one.documents).toBeUndefined();
 });
 
+it("reads papers whose file the server has lost", async () => {
+  const paper = { fileId: null, expiresOn: "2028-01-01", state: "valid" };
+  answer("get", "/admin/companies/c1", {
+    ...company,
+    documents: [{ ...paper, type: "operating_licence" }],
+  });
+  expect((await client().fetchQuery(companyQuery("c1"))).documents?.[0]?.fileId).toBeNull();
+  answer("get", "/admin/buses", {
+    items: [{ ...bus, documents: [{ ...paper, type: "insurance" }] }],
+    total: 1,
+  });
+  const buses = await client().fetchQuery(busesQuery({}));
+  expect(buses.items[0]?.documents?.[0]?.state).toBe("valid");
+});
+
 it("sends a company's new status, commission and user action", async () => {
   const status = answer("post", "/admin/companies/c1/status", company);
   await changeCompanyStatus("c1", { action: "approve" });

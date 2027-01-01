@@ -33,7 +33,6 @@ const busFields = z.object({
     .array(
       z.object({
         type: z.enum(["insurance", "roadworthy"]),
-        fileId: z.string(),
         expiresOn: z.iso.date().nullish(),
         state: documentState,
       }),
@@ -59,7 +58,7 @@ const crewFields = z.object({
   statusReason: z.string().nullish(),
   licenceExpiry: z.iso.date().nullish(),
   documents: z
-    .array(z.object({ type: z.enum(["licence", "id"]), fileId: z.string(), state: documentState }))
+    .array(z.object({ type: z.enum(["licence", "id"]), state: documentState }))
     .optional(),
   upcomingTrips: z.int().optional(),
 });
