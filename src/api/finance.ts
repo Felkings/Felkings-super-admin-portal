@@ -2,7 +2,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { authenticated } from "@/auth";
-import { money } from "./client";
+import { ApiError, money } from "./client";
 import {
   adapted,
   changed,
@@ -27,7 +27,8 @@ const transaction = z.object({
   id: z.string(),
   reference: z.string(),
   status: z.enum(["pending", "success", "failed"]),
-  method: z.string(),
+  /** Unknown until someone pays. */
+  method: z.string().nullable(),
   amount: money,
   paystackFee: money.nullish(),
   /** One payment can cover two companies. */
@@ -90,19 +91,28 @@ const difference = z.object({
 });
 export type Difference = z.infer<typeof difference>;
 
+const reconciliation = z.object({
+  /** Null when no check has run for these dates. */
+  checkedAt: time.nullable(),
+  matched: z.int().nonnegative(),
+  differences: z.array(difference),
+});
+type Reconciliation = z.infer<typeof reconciliation>;
+
 export const reconciliationQuery = (dates: Required<DateFilters>) =>
   queryOptions({
     queryKey: ["reconciliation", dates],
-    queryFn: ({ signal }) =>
-      authenticated(
-        withParams("/admin/reconciliation", dates),
-        z.object({
-          checkedAt: time.nullable(),
-          matched: z.int().nonnegative(),
-          differences: z.array(difference),
-        }),
-        { signal },
-      ),
+    queryFn: async ({ signal }): Promise<Reconciliation> => {
+      try {
+        return await authenticated(withParams("/admin/reconciliation", dates), reconciliation, {
+          signal,
+        });
+      } catch (error) {
+        // The server's answer when no check has run for these dates.
+        if (!(error instanceof ApiError) || error.status !== 404) throw error;
+        return { checkedAt: null, matched: 0, differences: [] };
+      }
+    },
   });
 
 export const resolveDifference = (id: string, note: string) =>
@@ -129,12 +139,11 @@ export const setCompanyCommission = (
 ) =>
   authenticated(`/admin/companies/${companyId}/commission`, changed, {
     method: "PUT",
-    // The backend's schema asks for `commissionPercent`, its example for `percent`.
-    body: "percent" in body ? { ...body, commissionPercent: body.percent.toFixed(2) } : body,
+    body,
   });
 
 const amounts = { gross: money, refunds: money, commission: money, net: money };
-const settlement = z.object({
+const settlementFields = z.object({
   company: named,
   ...amounts,
   paidOut: money,
@@ -143,7 +152,11 @@ const settlement = z.object({
   /** Whether the company's payout account is checked. */
   verified: z.boolean(),
 });
-export type Settlement = z.infer<typeof settlement>;
+export type Settlement = z.infer<typeof settlementFields>;
+const settlement = adapted(
+  (raw) => companyOf({ ...raw, companyName: raw.companyName ?? raw.name }),
+  settlementFields,
+);
 
 export const settlementsQuery = (dates: Required<DateFilters>) =>
   queryOptions({
@@ -151,7 +164,7 @@ export const settlementsQuery = (dates: Required<DateFilters>) =>
     queryFn: ({ signal }) =>
       authenticated(
         withParams("/admin/settlements", dates),
-        itemsOf(adapted(companyOf, settlement)).transform((items) => ({ items })),
+        itemsOf(settlement).transform((items) => ({ items })),
         { signal },
       ),
   });
@@ -184,6 +197,11 @@ export interface PayoutFilters extends DateFilters {
 }
 export const payoutsQuery = (filters: PayoutFilters) =>
   pagedQuery("payouts", "/admin/payouts", adapted(companyOf, payout), filters);
+/** Only for the count on Home. The payout pages themselves always check again. */
+export const payoutsToSendQuery = {
+  ...payoutsQuery({ status: "scheduled", limit: 1 }),
+  staleTime: 30_000,
+};
 export const payoutQuery = (id: string) =>
   oneQuery("payouts", "/admin/payouts", adapted(companyOf, payoutDetails), id);
 

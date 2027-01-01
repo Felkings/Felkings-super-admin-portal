@@ -2,8 +2,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { type CSSProperties, lazy, Suspense, useState } from "react";
+import { type CSSProperties, Suspense, useState } from "react";
+import { recentBookingsQuery } from "@/api/bookings";
 import { type Dashboard, dashboardQuery } from "@/api/dashboard";
+import { payoutsToSendQuery } from "@/api/finance";
+import { expiredBusesQuery } from "@/api/fleet";
+import { topRowsQuery } from "@/api/reports";
+import { tripsToCheckQuery, tripsUnderWayQuery } from "@/api/trips";
 import { can, useSession } from "@/auth";
 import { errorText } from "@/components/forms/form-error";
 import { Accent } from "@/components/layout/accent";
@@ -13,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Attention } from "@/features/dashboard/attention";
 import { Breakdown } from "@/features/dashboard/breakdown";
+import { loadTrendChart, TrendChart } from "@/features/dashboard/lazy-trend-chart";
 import { metrics, metricsIn, metricValue } from "@/features/dashboard/metrics";
 import { OnTheRoad } from "@/features/dashboard/on-the-road";
 import {
@@ -26,13 +32,31 @@ import {
 } from "@/features/dashboard/period";
 import { PeriodPicker } from "@/features/dashboard/period-picker";
 import { RecentBookings } from "@/features/dashboard/recent-bookings";
-import { formatDate } from "@/lib/dates";
+import { formatDate, today } from "@/lib/dates";
+import { opening } from "@/lib/opening";
 
-// The chart library is large, so it loads after the figures.
-const TrendChart = lazy(() => import("@/features/dashboard/trend-chart"));
+/** The figures to compare with. Those days are over, so they hardly change. */
+const earlierQuery = (period: Period) => ({
+  ...dashboardQuery(previousPeriod(period)),
+  staleTime: 5 * 60_000,
+});
 
 export const Route = createFileRoute("/admin/")({
   validateSearch: dashboardSearch,
+  // Everything at once, instead of each part asking when it appears.
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("dashboard", cause)) return;
+    const period = periodFor(search);
+    queryClient.prefetchQuery(dashboardQuery(period));
+    queryClient.prefetchQuery(earlierQuery(period));
+    queryClient.prefetchQuery(tripsToCheckQuery(today()));
+    queryClient.prefetchQuery(tripsUnderWayQuery);
+    queryClient.prefetchQuery(expiredBusesQuery);
+    queryClient.prefetchQuery(recentBookingsQuery);
+    if (opening("payouts", cause)) queryClient.prefetchQuery(payoutsToSendQuery);
+    if (opening("reports", cause)) queryClient.prefetchQuery(topRowsQuery("revenue", period));
+    loadTrendChart();
+  },
   component: HomePage,
 });
 
@@ -43,7 +67,7 @@ function HomePage() {
   const period = periodFor(search);
 
   const current = useQuery({ ...dashboardQuery(period), placeholderData: keepPreviousData });
-  const previous = useQuery(dashboardQuery(previousPeriod(period)));
+  const previous = useQuery(earlierQuery(period));
   const available = current.data ? metricsIn(current.data) : [];
   const selected =
     search.metric && available.includes(search.metric)

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { companyListQuery } from "@/api/companies";
 import { can, useSession } from "@/auth";
 import { FilterBar } from "@/components/filters/filter-bar";
 import { FilterSelect } from "@/components/filters/filter-select";
@@ -11,11 +12,21 @@ import { Button } from "@/components/ui/button";
 import { AddCompanyDialog } from "@/features/companies/add-company-dialog";
 import { CompanyList } from "@/features/companies/company-list";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
 
 const status = z.enum(["invited", "pending_review", "active", "rejected", "suspended"]);
 
+const pageSearch = z.object({ ...listSearch, status: status.optional().catch(undefined) });
+
+const pageQuery = ({ trail, ...filters }: z.infer<typeof pageSearch>) =>
+  companyListQuery({ ...filters, cursor: trail?.at(-1) });
+
 export const Route = createFileRoute("/admin/companies/")({
-  validateSearch: z.object({ ...listSearch, status: status.optional().catch(undefined) }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("companies", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: CompaniesPage,
 });
 

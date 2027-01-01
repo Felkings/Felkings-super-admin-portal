@@ -12,9 +12,15 @@ import { mapLink } from "@/features/stations/coordinates";
 import { lateness, routeName, TripStatus, tripProblems } from "@/features/trips/trip";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { openingRecord } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
-export const Route = createFileRoute("/admin/trips/$tripId")({ component: TripPage });
+export const Route = createFileRoute("/admin/trips/$tripId")({
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("trips", cause)) queryClient.prefetchQuery(tripQuery(params.tripId));
+  },
+  component: TripPage,
+});
 
 function TripPage() {
   const { tripId } = Route.useParams();

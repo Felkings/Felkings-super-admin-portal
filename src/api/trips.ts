@@ -71,5 +71,10 @@ export interface TripFilters {
 export const tripsQuery = (filters: TripFilters) =>
   pagedQuery("trips", "/admin/trips", adapted(people, trip), filters);
 
+/** Home shows both of these. `total` counts every match, so one row is enough for a number. */
+export const tripsToCheckQuery = (from: string) =>
+  tripsQuery({ needsAttention: true, from, limit: 1 });
+export const tripsUnderWayQuery = tripsQuery({ status: "in_progress", limit: 4 });
+
 export const tripQuery = (id: string) =>
   oneQuery("trips", "/admin/trips", adapted(people, tripDetails), id);

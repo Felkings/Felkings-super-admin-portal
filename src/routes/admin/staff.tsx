@@ -14,10 +14,24 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { lastLogin } from "@/features/staff/last-login";
 import { StaffDialog } from "@/features/staff/staff-dialog";
+import { opening } from "@/lib/opening";
 
-export const Route = createFileRoute("/admin/staff")({ component: StaffPage });
+export const Route = createFileRoute("/admin/staff")({
+  beforeLoad: ({ context: { queryClient }, cause }) => {
+    if (!opening("staff", cause)) return;
+    queryClient.prefetchQuery(staffQuery);
+  },
+  component: StaffPage,
+});
 
 const confirmations = {
+  resendInvite: (user: StaffUser): Confirmation => ({
+    title: `Send ${user.name} a new invitation?`,
+    text: `We'll email ${user.email} a new link to set a password.`,
+    submitLabel: "Send invitation",
+    run: () => updateStaff(user.id, { resendInvite: true }),
+    done: `A new invitation was sent to ${user.email}.`,
+  }),
   resetTwoFactor: (user: StaffUser): Confirmation => ({
     title: `Reset ${user.name}'s two-factor login?`,
     text: "For a lost phone. Make sure it's really them asking: until they set it up again, their password alone logs them in.",
@@ -86,6 +100,11 @@ function StaffPage() {
           user.id !== me?.id && (
             <RowMenu label={`Actions for ${user.name}`}>
               <DropdownMenuItem onSelect={() => setEditing(user)}>Edit</DropdownMenuItem>
+              {user.status === "invited" && (
+                <DropdownMenuItem onSelect={ask("resendInvite")}>
+                  Send the invitation again
+                </DropdownMenuItem>
+              )}
               {user.twoFactorEnabled && (
                 <DropdownMenuItem onSelect={ask("resetTwoFactor")}>
                   Reset two-factor

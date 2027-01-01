@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, KeyRound, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { sampleAccounts, samplePassword, session } from "@/auth";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { AuthHeading } from "@/features/account/auth-heading";
 import { CodeField } from "@/features/account/code-field";
 import { returnPath } from "@/features/account/return-path";
+import { loadTrendChart } from "@/features/dashboard/lazy-trend-chart";
 
 export const Route = createFileRoute("/_auth/login")({
   validateSearch: z.object({ returnTo: z.string().optional().catch(undefined) }),
@@ -26,6 +27,15 @@ function LoginPage() {
   const router = useRouter();
   const { returnTo } = Route.useSearch();
   const [challengeId, setChallengeId] = useState<string>();
+
+  // Typing takes a while: have the code for Home ready by then.
+  useEffect(() => {
+    for (const route of [router.routesById["/admin"], router.routesById["/admin/"]]) {
+      router.loadRouteChunk(route)?.catch(() => {});
+    }
+    loadTrendChart();
+  }, [router]);
+
   const enter = () => router.history.replace(returnPath(returnTo));
 
   return challengeId ? (

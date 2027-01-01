@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { EyeOff, Star } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { changeReview, type Review, reviewsQuery } from "@/api/reviews";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { ReasonDialog } from "@/components/dialogs/reason-dialog";
@@ -20,25 +21,36 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
 
 const starChoices = ["5", "4", "3", "2", "1"] as const;
 
+const pageSearch = z.object({
+  ...listSearch,
+  company: z.string().optional().catch(undefined),
+  stars: z.int().min(1).max(5).optional().catch(undefined),
+  status: z.enum(["visible", "hidden"]).optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, company, ...rest }: z.infer<typeof pageSearch>) =>
+  reviewsQuery({ ...rest, companyId: company, cursor: trail?.at(-1) });
+
 export const Route = createFileRoute("/admin/reviews")({
-  validateSearch: z.object({
-    ...listSearch,
-    company: z.string().optional().catch(undefined),
-    stars: z.int().min(1).max(5).optional().catch(undefined),
-    status: z.enum(["visible", "hidden"]).optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("reviews", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: ReviewsPage,
 });
 
 function ReviewsPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
-  const { company, ...rest } = filters;
   const query = useQuery({
-    ...reviewsQuery({ ...rest, companyId: company, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const [hiding, setHiding] = useState<Review>();
@@ -58,7 +70,7 @@ function ReviewsPage() {
           value={filters.search ?? ""}
           onChange={(search) => filter({ search: search || undefined })}
         />
-        <CompanyFilter value={company} onChange={(next) => filter({ company: next })} />
+        <CompanyFilter value={filters.company} onChange={(next) => filter({ company: next })} />
         <FilterSelect
           label="Stars"
           all="Any stars"

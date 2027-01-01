@@ -1,7 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
-import { type Booking, bookingsQuery } from "@/api/bookings";
+import { type Booking, bookingStatus, bookingsQuery } from "@/api/bookings";
+import { allCompaniesQuery } from "@/api/companies";
 import { CompanyFilter } from "@/components/filters/company-filter";
 import { FilterBar } from "@/components/filters/filter-bar";
 import { FilterSelect } from "@/components/filters/filter-select";
@@ -16,15 +17,26 @@ import { routeName } from "@/features/trips/trip";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  ...listSearch,
+  company: z.string().optional().catch(undefined),
+  status: bookingStatus.optional().catch(undefined),
+  /** Only this trip's bookings. */
+  trip: z.string().optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, search, status, company, trip }: z.infer<typeof pageSearch>) =>
+  bookingsQuery({ search, status, companyId: company, tripId: trip, cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/bookings/")({
-  validateSearch: z.object({
-    ...listSearch,
-    company: z.string().optional().catch(undefined),
-    status: z.enum(["confirmed", "completed", "missed", "cancelled"]).optional().catch(undefined),
-    /** Only this trip's bookings. */
-    trip: z.string().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("bookings", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: BookingsPage,
 });
 
@@ -65,23 +77,18 @@ const columns: Column<Booking>[] = [
   },
 ];
 const price: Column<Booking> = {
-  header: "Paid",
+  header: "Price",
   numeric: true,
   cell: ({ total }) => total && formatMoney(total),
 };
 
 function BookingsPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
   const filtered = Object.values(filters).some(Boolean);
   const query = useQuery({
-    ...bookingsQuery({
-      search: filters.search,
-      status: filters.status,
-      companyId: filters.company,
-      tripId: filters.trip,
-      cursor: trail.at(-1),
-    }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const rows = query.data?.items;
@@ -105,6 +112,7 @@ function BookingsPage() {
           value={filters.status}
           onChange={(status) => filter({ status })}
           options={[
+            { value: "pending_payment", label: "Not paid yet" },
             { value: "confirmed", label: "Confirmed" },
             { value: "completed", label: "Completed" },
             { value: "missed", label: "Missed" },

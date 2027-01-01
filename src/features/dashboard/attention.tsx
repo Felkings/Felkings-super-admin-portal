@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ArrowRight, CircleCheck } from "lucide-react";
-import { payoutsQuery } from "@/api/finance";
-import { busesQuery } from "@/api/fleet";
-import { tripsQuery } from "@/api/trips";
+import { payoutsToSendQuery } from "@/api/finance";
+import { expiredBusesQuery } from "@/api/fleet";
+import { tripsToCheckQuery } from "@/api/trips";
 import { can, type User } from "@/auth";
 import { Accent } from "@/components/layout/accent";
 import { usePendingCompanies } from "@/components/layout/sidebar";
@@ -21,10 +21,10 @@ interface Task {
 /** What needs a person today. Finished things disappear. */
 export function Attention({ user }: { user: User | null }) {
   const from = today();
-  const trips = useQuery(tripsQuery({ needsAttention: true, from }));
-  const buses = useQuery(busesQuery({ documents: "expired" }));
+  const trips = useQuery(tripsToCheckQuery(from));
+  const buses = useQuery(expiredBusesQuery);
   const seesMoney = can(user, "payouts");
-  const payouts = useQuery({ ...payoutsQuery({ status: "scheduled" }), enabled: seesMoney });
+  const payouts = useQuery({ ...payoutsToSendQuery, enabled: seesMoney });
   const tasks: Task[] = [
     {
       count: usePendingCompanies(user),

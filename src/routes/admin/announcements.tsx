@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CircleCheck, CircleX, Clock, Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { type Announcement, announcementsQuery } from "@/api/announcements";
+import { type Announcement, announcementsQuery, canSendAnnouncements } from "@/api/announcements";
 import { useCompanyName } from "@/components/filters/company-filter";
 import { Page } from "@/components/layout/page";
 import type { Column } from "@/components/lists/data-table";
@@ -18,9 +18,19 @@ import {
 import { sentence } from "@/features/bookings/words";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({ trail: listSearch.trail });
+
+const pageQuery = ({ trail }: z.infer<typeof pageSearch>) =>
+  announcementsQuery({ cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/announcements")({
-  validateSearch: z.object({ trail: listSearch.trail }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("announcements", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: AnnouncementsPage,
 });
 
@@ -33,12 +43,13 @@ const looks: Record<string, Parameters<typeof Chip>[0]> = {
 const count = new Intl.NumberFormat("en-GH");
 
 function AnnouncementsPage() {
-  const { trail = [] } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [] } = search;
   const navigate = Route.useNavigate();
   const companyName = useCompanyName();
   const [writing, setWriting] = useState(false);
   const query = useQuery({
-    ...announcementsQuery({ cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
 
@@ -95,11 +106,17 @@ function AnnouncementsPage() {
   return (
     <Page
       title="Announcements"
-      description="Messages to customers, drivers, boarding staff or bus companies."
+      description={
+        canSendAnnouncements
+          ? "Messages to customers, drivers, boarding staff or bus companies."
+          : "Sending is turned off until the server can send to chosen companies only."
+      }
       actions={
-        <Button onClick={() => setWriting(true)}>
-          <Plus /> New announcement
-        </Button>
+        canSendAnnouncements && (
+          <Button onClick={() => setWriting(true)}>
+            <Plus /> New announcement
+          </Button>
+        )
       }
     >
       <ListCard

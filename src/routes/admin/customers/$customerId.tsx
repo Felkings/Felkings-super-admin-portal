@@ -14,11 +14,17 @@ import { rowLink } from "@/components/lists/row-link";
 import { BookingStatus } from "@/components/status/booking-status";
 import { Button } from "@/components/ui/button";
 import { BlockDialog, CustomerStatusChip } from "@/features/customers/customer";
-import { routeName } from "@/features/trips/trip";
 import { formatDate } from "@/lib/dates";
+import { openingRecord } from "@/lib/opening";
 import { formatPhone } from "@/lib/phone";
 
-export const Route = createFileRoute("/admin/customers/$customerId")({ component: CustomerPage });
+export const Route = createFileRoute("/admin/customers/$customerId")({
+  beforeLoad: ({ context: { queryClient }, params, cause }) => {
+    if (openingRecord("customers", cause))
+      queryClient.prefetchQuery(customerQuery(params.customerId));
+  },
+  component: CustomerPage,
+});
 
 function CustomerPage() {
   const { customerId } = Route.useParams();
@@ -35,14 +41,14 @@ const columns: Column<CustomerDetails["recentBookings"][number]>[] = [
     cell: (row) => (
       <span>
         <Link to="/admin/bookings/$bookingId" params={{ bookingId: row.id }} className={rowLink}>
-          {routeName(row.trip.route)}
+          {row.route}
         </Link>
         <span className="block text-muted-foreground text-xs">{row.reference}</span>
       </span>
     ),
   },
-  { header: "Company", cell: (row) => row.company.name },
-  { header: "Leaves", cell: (row) => formatDate(row.trip.departsAt, "time") },
+  { header: "Company", cell: (row) => row.company },
+  { header: "Booked", cell: (row) => formatDate(row.createdAt, "time") },
   { header: "Status", cell: (row) => <BookingStatus status={row.status} /> },
 ];
 

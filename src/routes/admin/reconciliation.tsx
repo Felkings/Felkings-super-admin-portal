@@ -18,12 +18,26 @@ import { Button } from "@/components/ui/button";
 import { differenceKinds } from "@/features/money/words";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+/** The last seven days unless chosen. */
+function datesOf(search: z.infer<typeof pageSearch>) {
+  const to = search.to ?? today();
+  return { from: search.from ?? addDays(to, -6), to };
+}
+const pageQuery = (search: z.infer<typeof pageSearch>) => reconciliationQuery(datesOf(search));
 
 export const Route = createFileRoute("/admin/reconciliation")({
-  validateSearch: z.object({
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("reconciliation", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+  },
   component: ReconciliationPage,
 });
 
@@ -34,16 +48,16 @@ const amount = (value: Money | null) =>
 function ReconciliationPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const to = search.to ?? today();
-  const from = search.from ?? addDays(to, -6);
+  const { from, to } = datesOf(search);
   const query = useQuery({
-    ...reconciliationQuery({ from, to }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const [open, setOpen] = useState<Difference>();
   const { data } = query;
   const waiting = data?.differences.filter(({ status }) => status === "open").length ?? 0;
-  const Icon = waiting ? CircleAlert : CircleCheck;
+  const checked = Boolean(data?.checkedAt);
+  const Icon = waiting || !checked ? CircleAlert : CircleCheck;
 
   const columns: Column<Difference>[] = [
     {
@@ -95,11 +109,13 @@ function ReconciliationPage() {
           <Icon aria-hidden className={cn("size-5 shrink-0", waiting > 0 && "text-primary-text")} />
           <span>
             <span className="font-medium">
-              {waiting
-                ? `${waiting} ${waiting === 1 ? "difference needs" : "differences need"} an explanation.`
-                : "Everything matches or is explained."}
+              {!checked
+                ? "These dates haven't been checked yet."
+                : waiting
+                  ? `${waiting} ${waiting === 1 ? "difference needs" : "differences need"} an explanation.`
+                  : "Everything matches or is explained."}
             </span>{" "}
-            {count.format(data.matched)} payments match.
+            {checked && `${count.format(data.matched)} payments match.`}
             {data.checkedAt && ` Last checked ${formatDate(data.checkedAt, "time")}.`}
           </span>
         </p>
@@ -110,7 +126,9 @@ function ReconciliationPage() {
         rows={data?.differences}
         columns={columns}
         rowKey={(row) => row.id}
-        empty="No differences on these dates."
+        empty={
+          checked ? "No differences on these dates." : "Nothing to show until the check has run."
+        }
       />
       {open && (
         <ReasonDialog

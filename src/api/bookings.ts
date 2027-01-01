@@ -5,8 +5,15 @@ import { authenticated, session } from "@/auth";
 import { type Money, money } from "./client";
 import { adapted, changed, companyOf, named, oneQuery, pagedQuery, pageOf } from "./paged";
 
-const status = z.enum(["confirmed", "completed", "missed", "cancelled"]);
-export type BookingStatus = z.infer<typeof status>;
+/** `pending_payment` is booked but not paid. The server clears it when the seats are released. */
+export const bookingStatus = z.enum([
+  "pending_payment",
+  "confirmed",
+  "completed",
+  "missed",
+  "cancelled",
+]);
+export type BookingStatus = z.infer<typeof bookingStatus>;
 const refundStatus = z.enum(["none", "requested", "processing", "refunded", "rejected"]);
 export type RefundStatus = z.infer<typeof refundStatus>;
 const time = z.iso.datetime({ offset: true });
@@ -26,21 +33,37 @@ const booking = z.object({
       name: z.string(),
       phone: z.string(),
       seatId: z.string().nullish(),
-      boarded: z.boolean(),
+      /** Missing until the booking is paid. */
+      boarded: z.boolean().optional(),
     }),
   ),
-  status,
+  status: bookingStatus,
   refundStatus,
   /** Left out for support agents until the client decides (docs/PLAN.md, gap 12). */
   total: money.optional(),
 });
 export type Booking = z.infer<typeof booking>;
-const bookingReply = adapted(companyOf, booking);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+/** The server puts the cities on the trip itself, and the boarding point in an object. */
+const flattened = (raw: Record<string, unknown>) => {
+  const { trip, boardingPoint } = raw;
+  return {
+    ...companyOf(raw),
+    ...(isObject(trip) &&
+      !trip.route && {
+        trip: { ...trip, route: { origin: trip.origin, destination: trip.destination } },
+      }),
+    ...(isObject(boardingPoint) && { boardingPoint: boardingPoint.name }),
+    messages: raw.messages ?? raw.messagesSent,
+  };
+};
+const bookingReply = adapted(flattened, booking);
 
 const bookingDetails = booking.extend({
-  boardingPoint: z.string(),
+  boardingPoint: z.string().nullish(),
   commission: money.optional(),
-  paymentMethod: z.string(),
+  paymentMethod: z.string().nullish(),
   paidAt: time.nullish(),
   otherLegId: z.string().nullish(),
   history: z.array(z.object({ at: time, event: z.string(), by: z.string() })),
@@ -74,7 +97,7 @@ export const bookingsQuery = (filters: BookingFilters) =>
   pagedQuery("bookings", "/admin/bookings", bookingReply, filters);
 
 export const bookingQuery = (id: string) =>
-  oneQuery("bookings", "/admin/bookings", adapted(companyOf, bookingDetails), id);
+  oneQuery("bookings", "/admin/bookings", adapted(flattened, bookingDetails), id);
 
 export const recentBookingsQuery = queryOptions({
   queryKey: ["bookings", "recent"],

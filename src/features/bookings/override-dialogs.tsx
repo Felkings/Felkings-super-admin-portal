@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,7 +13,7 @@ import { TextAreaField } from "@/components/forms/text-area-field";
 import { TextField } from "@/components/forms/text-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { phoneField, requiredText } from "@/features/companies/fields";
-import { formatDate, today } from "@/lib/dates";
+import { addDays, formatDate, today } from "@/lib/dates";
 import { useIdempotencyKey } from "@/lib/idempotency";
 
 interface DialogProps {
@@ -42,15 +43,22 @@ function useOverride({ booking, onClose }: DialogProps, done: string) {
 export function MoveDialog(props: DialogProps) {
   const { booking, onClose } = props;
   const move = useOverride(props, "The booking was moved.");
-  const trips = useQuery(
-    tripsQuery({
+  // The trip's own day, or today when it has left already.
+  const [day, setDay] = useState(() =>
+    today(new Date(Math.max(Date.parse(booking.trip.departsAt), Date.now()))),
+  );
+  // Three days at a time: a company can have hundreds of trips, and the server sends 100 at most.
+  const trips = useQuery({
+    ...tripsQuery({
       companyId: booking.company.id,
       status: "scheduled",
-      from: today(),
+      from: day,
+      to: day && addDays(day, 2),
       limit: 100,
     }),
-  );
-  const { register, handleSubmit, formState } = useForm({
+    enabled: day !== "",
+  });
+  const { register, handleSubmit, formState, resetField } = useForm({
     resolver: zodResolver(
       z.object({ tripId: z.string("Choose a trip.").min(1, "Choose a trip."), reason }),
     ),
@@ -61,6 +69,7 @@ export function MoveDialog(props: DialogProps) {
     .filter(
       (trip) =>
         trip.id !== booking.trip.id &&
+        Date.parse(trip.departsAt) > Date.now() &&
         trip.route.origin === origin &&
         trip.route.destination === destination,
     )
@@ -69,7 +78,7 @@ export function MoveDialog(props: DialogProps) {
       free: (trip.capacity ?? 0) - trip.sold - trip.held - trip.blocked,
     }))
     .filter(({ free }) => free >= booking.passengers.length)
-    .slice(0, 8);
+    .sort((a, b) => a.trip.departsAt.localeCompare(b.trip.departsAt));
 
   return (
     <FormDialog
@@ -81,6 +90,17 @@ export function MoveDialog(props: DialogProps) {
       onSubmit={handleSubmit((values) => move.mutate({ action: "move_trip", ...values }))}
       onClose={onClose}
     >
+      <TextField
+        label="Leaving from"
+        type="date"
+        min={today()}
+        value={day}
+        onChange={(event) => {
+          setDay(event.target.value);
+          resetField("tripId");
+        }}
+        hint="Shows trips on this day and the two after it."
+      />
       {choices?.length ? (
         <div>
           <ChoiceCards
@@ -101,9 +121,11 @@ export function MoveDialog(props: DialogProps) {
           {trips.error ? (
             errorText(trips.error)
           ) : choices ? (
-            "This company has no other upcoming trip on this route with enough seats."
-          ) : (
+            "No other trip on this route has enough seats on these days. Try another day."
+          ) : day ? (
             <Skeleton className="h-5" />
+          ) : (
+            "Choose a day."
           )}
         </div>
       )}

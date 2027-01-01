@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import {
   type Payout,
   payoutsQuery,
@@ -27,16 +28,36 @@ import { formatDate, lastWeek } from "@/lib/dates";
 import { useIdempotencyKey } from "@/lib/idempotency";
 import { listSearch } from "@/lib/list-search";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
+
+const pageSearch = z.object({
+  trail: listSearch.trail,
+  company: z.string().optional().catch(undefined),
+  status: z.enum(["scheduled", "completed"]).optional().catch(undefined),
+  /** The dates companies are paid for. The last full week unless chosen. */
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+const datesOf = ({ from, to }: z.infer<typeof pageSearch>) => {
+  const week = lastWeek();
+  return { from: from ?? week.from, to: to ?? week.to };
+};
+/** To link to a payout that's already prepared instead of offering it again. */
+const preparedQuery = (search: z.infer<typeof pageSearch>) =>
+  payoutsQuery({ ...datesOf(search), limit: 100 });
+const pageQuery = ({ trail, company, status }: z.infer<typeof pageSearch>) =>
+  payoutsQuery({ companyId: company, status, cursor: trail?.at(-1) });
 
 export const Route = createFileRoute("/admin/payouts/")({
-  validateSearch: z.object({
-    trail: listSearch.trail,
-    company: z.string().optional().catch(undefined),
-    status: z.enum(["scheduled", "completed"]).optional().catch(undefined),
-    /** The dates companies are paid for. The last full week unless chosen. */
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("payouts", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(settlementsQuery(datesOf(search)));
+    queryClient.prefetchQuery(preparedQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: PayoutsPage,
 });
 
@@ -57,14 +78,12 @@ function PayoutsPage() {
 function Owed() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const week = lastWeek();
-  const { from = week.from, to = week.to } = search;
+  const { from, to } = datesOf(search);
   const settlements = useQuery({
     ...settlementsQuery({ from, to }),
     placeholderData: keepPreviousData,
   });
-  // To link to a payout that's already prepared instead of offering it again.
-  const prepared = useQuery(payoutsQuery({ from, to, limit: 100 })).data?.items;
+  const prepared = useQuery(preparedQuery(search)).data?.items;
   const [preparing, setPreparing] = useState<Settlement>();
 
   const columns: Column<Settlement>[] = [
@@ -217,7 +236,7 @@ function History() {
   const navigate = Route.useNavigate();
   const filters = { companyId: search.company, status: search.status };
   const query = useQuery({
-    ...payoutsQuery({ ...filters, cursor: trail.at(-1) }),
+    ...pageQuery({ trail, ...search }),
     placeholderData: keepPreviousData,
   });
   const filtered = Boolean(search.company || search.status);

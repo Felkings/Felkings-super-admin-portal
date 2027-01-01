@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { companiesQuery } from "@/api/companies";
+import { allCompaniesQuery } from "@/api/companies";
 import { commissionQuery, setCompanyCommission, setDefaultCommission } from "@/api/finance";
 import { type Confirmation, ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/dialogs/form-dialog";
@@ -18,8 +18,16 @@ import { RowMenu } from "@/components/lists/row-menu";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { percentage } from "@/features/money/words";
+import { opening } from "@/lib/opening";
 
-export const Route = createFileRoute("/admin/commission")({ component: CommissionPage });
+export const Route = createFileRoute("/admin/commission")({
+  beforeLoad: ({ context: { queryClient }, cause }) => {
+    if (!opening("commission", cause)) return;
+    queryClient.prefetchQuery(commissionQuery);
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
+  component: CommissionPage,
+});
 
 interface Rate {
   id: string;
@@ -32,7 +40,7 @@ type Editing = { company?: Rate; percent: number };
 
 function CommissionPage() {
   const query = useQuery(commissionQuery);
-  const companies = useQuery(companiesQuery({ limit: 100 }));
+  const companies = useQuery(allCompaniesQuery);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Editing>();
   const [confirmation, setConfirmation] = useState<Confirmation>();

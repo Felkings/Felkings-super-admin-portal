@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
+import { allCompaniesQuery } from "@/api/companies";
 import { type Transaction, transactionsQuery } from "@/api/finance";
 import { CompanyFilter, useCompanyName } from "@/components/filters/company-filter";
 import { DateRange } from "@/components/filters/date-range";
@@ -19,29 +20,41 @@ import { paymentStatuses } from "@/features/money/words";
 import { formatDate } from "@/lib/dates";
 import { listSearch } from "@/lib/list-search";
 import { formatMoney } from "@/lib/money";
+import { opening } from "@/lib/opening";
 
 const methods = ["mtn_momo", "telecel_cash", "at_money", "card"] as const;
 
+const pageSearch = z.object({
+  ...listSearch,
+  company: z.string().optional().catch(undefined),
+  status: z.enum(["success", "pending", "failed"]).optional().catch(undefined),
+  method: z.enum(methods).optional().catch(undefined),
+  from: z.iso.date().optional().catch(undefined),
+  to: z.iso.date().optional().catch(undefined),
+});
+
+const pageQuery = ({ trail, company, ...rest }: z.infer<typeof pageSearch>) =>
+  transactionsQuery({ ...rest, companyId: company, cursor: trail?.at(-1) });
+
 export const Route = createFileRoute("/admin/transactions")({
-  validateSearch: z.object({
-    ...listSearch,
-    company: z.string().optional().catch(undefined),
-    status: z.enum(["success", "pending", "failed"]).optional().catch(undefined),
-    method: z.enum(methods).optional().catch(undefined),
-    from: z.iso.date().optional().catch(undefined),
-    to: z.iso.date().optional().catch(undefined),
-  }),
+  validateSearch: pageSearch,
+  beforeLoad: ({ context: { queryClient }, search, cause }) => {
+    if (!opening("transactions", cause)) return;
+    queryClient.prefetchQuery(pageQuery(search));
+    queryClient.prefetchQuery(allCompaniesQuery);
+  },
   component: PaymentsPage,
 });
 
 function PaymentsPage() {
-  const { trail = [], ...filters } = Route.useSearch();
+  const search = Route.useSearch();
+  const { trail = [], ...filters } = search;
   const navigate = Route.useNavigate();
   const companyName = useCompanyName();
   const { company, ...rest } = filters;
   const params = { ...rest, companyId: company };
   const query = useQuery({
-    ...transactionsQuery({ ...params, cursor: trail.at(-1) }),
+    ...pageQuery(search),
     placeholderData: keepPreviousData,
   });
   const filtered = Object.values(filters).some(Boolean);
@@ -82,7 +95,7 @@ function PaymentsPage() {
       header: "Paid with",
       cell: (payment) => (
         <span>
-          {paymentMethod(payment.method)}
+          {payment.method ? paymentMethod(payment.method) : "Not paid yet"}
           <span className="block text-muted-foreground text-xs">
             {formatDate(payment.createdAt, "time")}
           </span>

@@ -1,6 +1,6 @@
-import { CircleCheck, CirclePause, CircleX } from "lucide-react";
+import { CircleCheck, CirclePause, CircleX, Wrench } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import type { FleetStatus, Suspension } from "@/api/fleet";
 import { can, useSession } from "@/auth";
 import { type Confirmation, ConfirmDialog } from "@/components/dialogs/confirm-dialog";
@@ -15,20 +15,15 @@ import { Pager } from "@/components/lists/pager";
 import { RowMenu } from "@/components/lists/row-menu";
 import { Chip } from "@/components/status/chip";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { listSearch } from "@/lib/list-search";
 import { paperFilters } from "./documents";
+import type { fleetSearch } from "./search";
 
-export const fleetSearch = {
-  ...listSearch,
-  company: z.string().optional().catch(undefined),
-  status: z.enum(["active", "inactive", "suspended"]).optional().catch(undefined),
-  documents: z.enum(["valid", "expiring", "expired", "missing"]).optional().catch(undefined),
-};
 type Filters = Omit<z.infer<z.ZodObject<typeof fleetSearch>>, "trail">;
 
 const statuses = {
   active: { label: "Active", icon: CircleCheck },
   inactive: { label: "Not in use", icon: CirclePause },
+  maintenance: { label: "In maintenance", icon: Wrench, tone: "stopped" },
   suspended: { label: "Suspended", icon: CircleX, tone: "stopped" },
 } as const;
 
@@ -105,7 +100,7 @@ export function FleetList<Row extends Item, Search extends Filters>({
             cell: (row: Row) =>
               row.status !== "inactive" && (
                 <RowMenu label={`Actions for ${name(row)}`}>
-                  {row.status === "suspended" ? (
+                  {row.status === "suspended" || row.status === "maintenance" ? (
                     <DropdownMenuItem
                       onSelect={() =>
                         setConfirmation({
@@ -151,7 +146,7 @@ export function FleetList<Row extends Item, Search extends Filters>({
           all="Any status"
           value={filters.status}
           onChange={(status) => filter({ status })}
-          options={(Object.keys(statuses) as FleetStatus[]).map((value) => ({
+          options={(["active", "inactive", "suspended"] as const).map((value) => ({
             value,
             label: statuses[value].label,
           }))}

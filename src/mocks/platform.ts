@@ -357,7 +357,7 @@ export function createPlatform(tools: Tools, db: Database) {
       (entry, param) =>
         is(param("userId"), entry.user.id) &&
         is(param("companyId"), entry.companyId ?? "") &&
-        within(entry.at, param("dateFrom"), param("dateTo")),
+        within(entry.at, param("from"), param("to")),
       ({ companyId: _, ...entry }) => entry,
       true,
     ),

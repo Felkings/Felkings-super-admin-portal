@@ -18,7 +18,11 @@ const user = z.object({
 });
 export type StaffUser = z.infer<typeof user>;
 export const staffUser = adapted(
-  (raw) => ({ lastLoginAt: raw.lastLoginAt === undefined ? raw.lastSeenAt : raw.lastLoginAt }),
+  (raw) => ({
+    // An account made on the server itself can be without a name.
+    name: raw.name || raw.email,
+    lastLoginAt: raw.lastLoginAt === undefined ? raw.lastSeenAt : raw.lastLoginAt,
+  }),
   user,
 );
 
@@ -35,6 +39,8 @@ export interface StaffChange {
   role?: Role;
   status?: "active" | "inactive";
   resetTwoFactor?: true;
+  /** Emails someone who hasn't joined yet a new link. */
+  resendInvite?: true;
 }
 
 export async function updateStaff(userId: string, body: StaffChange) {
@@ -42,7 +48,7 @@ export async function updateStaff(userId: string, body: StaffChange) {
     method: "PATCH",
     body,
   });
-  // The backend's schema for this has no `role`.
+  // On 1 January 2027 the server still ignored `role`; the backend is adding it.
   if (body.role && saved.role !== body.role) throw notSaved("the new role");
   return saved;
 }
