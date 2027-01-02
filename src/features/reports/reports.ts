@@ -26,28 +26,28 @@ interface ReportInfo {
 export const reports: Record<ReportName, ReportInfo> = {
   revenue: {
     label: "Revenue",
-    description: "What customers paid for tickets.",
+    description: "What customers paid for tickets, counted by the day the bus leaves.",
     groups: [...timeGroups, "company", "route"],
     values: ["revenue", "refunds", "bookings"],
     byCompany: true,
   },
   commission: {
     label: "Commission",
-    description: "What the platform kept.",
+    description: "What the platform kept, counted by the day the bus leaves.",
     groups: [...timeGroups, "company"],
     values: ["commission"],
     byCompany: true,
   },
   "top-routes": {
     label: "Top routes",
-    description: "Where people travel most.",
+    description: "Where people travel most, counted by the day the bus leaves.",
     groups: [],
     values: ["bookings", "revenue"],
     byCompany: true,
   },
   occupancy: {
     label: "Full buses",
-    description: "How many of the seats were sold.",
+    description: "How many of the seats were sold, counted by the day the bus leaves.",
     groups: ["company", "route"],
     values: ["occupancyPercent", "ticketsSold"],
     byCompany: true,

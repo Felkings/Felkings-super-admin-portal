@@ -82,7 +82,7 @@ function HomePage() {
           {greeting()}, <Accent>{user?.name.split(" ")[0]}</Accent>
         </>
       }
-      description={`Here's how all companies did from ${formatDate(period.from)} to ${formatDate(period.to)}.`}
+      description={`Here's how all companies did from ${formatDate(period.from)} to ${formatDate(period.to)}. Sales are counted by the day customers paid.`}
       actions={
         <PeriodPicker
           search={search}
