@@ -26,7 +26,7 @@ interface ReportInfo {
 export const reports: Record<ReportName, ReportInfo> = {
   revenue: {
     label: "Revenue",
-    description: "What customers paid for tickets, counted by the day the bus leaves.",
+    description: "Ticket sales after refunds, counted by the day the bus leaves.",
     groups: [...timeGroups, "company", "route"],
     values: ["revenue", "refunds", "bookings"],
     byCompany: true,
