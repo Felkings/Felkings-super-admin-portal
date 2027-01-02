@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { samplePassword, session } from "@/auth";
 import { createHandlers } from "@/mocks/handlers";
 import { activityQuery } from "./activity";
+import { cancelAnnouncement } from "./announcements";
 import { bookingQuery, bookingsQuery } from "./bookings";
 import {
   changeCompanyStatus,
@@ -401,6 +402,34 @@ it("reads a customer's latest bookings", async () => {
   });
   const customer = await client().fetchQuery(customerQuery("u1"));
   expect(customer.recentBookings[0]).toMatchObject({ company: "VIP", route: "Accra to Kumasi" });
+  expect(customer.until).toBeNull();
+});
+
+it("reads the last day of a customer's suspension", async () => {
+  answer("get", "/admin/customers/u1", {
+    id: "u1",
+    name: "Demo Traveller",
+    phone: "+233200000001",
+    status: "suspended",
+    statusReason: "Abuse",
+    bookings: 0,
+    createdAt: "2026-12-31T05:09:13.657679+00:00",
+    until: "2027-01-10T23:59:59.999999+00:00",
+    recentBookings: [],
+  });
+  expect((await client().fetchQuery(customerQuery("u1"))).until).toBe("2027-01-10");
+});
+
+it("cancels an announcement with a key, so a retry is safe", async () => {
+  let key: string | null = null;
+  server.use(
+    http.post("/v1/admin/announcements/a1/cancel", ({ request }) => {
+      key = request.headers.get("Idempotency-Key");
+      return HttpResponse.json({ id: "a1", status: "cancelled" });
+    }),
+  );
+  await cancelAnnouncement("a1", "once");
+  expect(key).toBe("once");
 });
 
 it("reads payments nobody finished, and what companies are owed", async () => {

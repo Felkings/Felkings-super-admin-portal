@@ -341,6 +341,24 @@ export function createPlatform(tools: Tools, db: Database) {
           return json(made, { status: 202 });
         }),
     ),
+    http.post(
+      `${admin}/announcements/:id/cancel`,
+      ({ request, params }) =>
+        guard(request, true) ??
+        once(request, async () => {
+          const found = announcements.find(({ id }) => id === params.id);
+          if (!found) return missing();
+          if (found.status !== "scheduled") {
+            return problem(
+              409,
+              "announcement_not_cancellable",
+              "Only a scheduled announcement can be cancelled.",
+            );
+          }
+          found.status = "cancelled";
+          return json(found);
+        }),
+    ),
 
     list(
       "activity",

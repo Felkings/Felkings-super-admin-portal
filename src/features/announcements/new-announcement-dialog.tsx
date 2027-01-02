@@ -74,11 +74,11 @@ export function NewAnnouncementDialog({ onClose }: { onClose: () => void }) {
   return (
     <FormDialog
       title="New announcement"
-      description={
+      description={`${
         audience === "companies"
-          ? "Companies get an alert in their dashboard and an email. It can't be taken back."
-          : "People get a notification on their phone. It can't be taken back."
-      }
+          ? "Companies get an alert in their dashboard and an email."
+          : "People get a notification on their phone."
+      } ${later ? "You can cancel it until it's sent." : "It can't be taken back."}`}
       submitLabel={later ? "Schedule" : "Send now"}
       busy={send.isPending}
       error={send.error}

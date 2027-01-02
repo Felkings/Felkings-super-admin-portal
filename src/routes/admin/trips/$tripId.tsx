@@ -81,6 +81,12 @@ function TripView({ trip }: { trip: TripDetails }) {
                 {formatDate(trip.delay.departsAt, "time")}.
               </p>
             )}
+            {trip.autoClosed && (
+              <p className="border-t px-5 py-4">
+                <span className="font-medium">Closed automatically.</span> Nobody started this trip
+                in the app, so it may not have run.
+              </p>
+            )}
             {trip.position && (
               <p className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-4">
                 Last seen {formatDate(trip.position.updatedAt, "time")}

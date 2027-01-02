@@ -37,9 +37,8 @@ const customerDetails = customer.extend({
 });
 export type CustomerDetails = z.infer<typeof customerDetails>;
 const customerReply = adapted(
-  (raw) => ({
-    until: raw.until ?? (raw.suspendedUntil ? String(raw.suspendedUntil).slice(0, 10) : null),
-  }),
+  // The server sends the day with its last second.
+  (raw) => ({ until: raw.until ? String(raw.until).slice(0, 10) : null }),
   customerDetails,
 );
 

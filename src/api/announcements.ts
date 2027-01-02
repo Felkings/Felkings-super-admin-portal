@@ -37,3 +37,10 @@ export interface NewAnnouncement {
 
 export const sendAnnouncement = (body: NewAnnouncement, idempotencyKey: string) =>
   authenticated("/admin/announcements", changed, { method: "POST", body, idempotencyKey });
+
+/** Only while it's scheduled. Afterwards the server answers 409 `announcement_not_cancellable`. */
+export const cancelAnnouncement = (id: string, idempotencyKey: string) =>
+  authenticated(`/admin/announcements/${encodeURIComponent(id)}/cancel`, z.unknown(), {
+    method: "POST",
+    idempotencyKey,
+  });

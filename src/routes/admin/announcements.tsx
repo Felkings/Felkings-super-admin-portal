@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { CircleCheck, CircleX, Clock, Plus, Send } from "lucide-react";
+import { Ban, CircleCheck, CircleX, Clock, Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { type Announcement, announcementsQuery } from "@/api/announcements";
+import { type Announcement, announcementsQuery, cancelAnnouncement } from "@/api/announcements";
+import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { useCompanyName } from "@/components/filters/company-filter";
 import { Page } from "@/components/layout/page";
 import type { Column } from "@/components/lists/data-table";
@@ -17,6 +18,7 @@ import {
 } from "@/features/announcements/new-announcement-dialog";
 import { sentence } from "@/features/bookings/words";
 import { formatDate } from "@/lib/dates";
+import { useIdempotencyKey } from "@/lib/idempotency";
 import { listSearch } from "@/lib/list-search";
 import { opening } from "@/lib/opening";
 
@@ -38,6 +40,7 @@ const looks: Record<string, Parameters<typeof Chip>[0]> = {
   scheduled: { label: "Scheduled", icon: Clock, tone: "attention" },
   sending: { label: "Being sent", icon: Send },
   sent: { label: "Sent", icon: CircleCheck },
+  cancelled: { label: "Cancelled", icon: Ban },
   failed: { label: "Failed", icon: CircleX, tone: "stopped" },
 };
 const count = new Intl.NumberFormat("en-GH");
@@ -48,6 +51,8 @@ function AnnouncementsPage() {
   const navigate = Route.useNavigate();
   const companyName = useCompanyName();
   const [writing, setWriting] = useState(false);
+  const keyFor = useIdempotencyKey();
+  const [cancelling, setCancelling] = useState<Announcement>();
   const query = useQuery({
     ...pageQuery(search),
     placeholderData: keepPreviousData,
@@ -95,10 +100,23 @@ function AnnouncementsPage() {
       header: "People",
       numeric: true,
       cell: (row) =>
-        row.recipients == null || row.status === "scheduled" ? (
+        row.status === "cancelled" ? (
+          <span className="text-muted-foreground">Nobody</span>
+        ) : row.recipients == null || row.status === "scheduled" ? (
           <span className="text-muted-foreground">Not yet</span>
         ) : (
           count.format(row.recipients)
+        ),
+    },
+    {
+      header: "Actions",
+      hideHeader: true,
+      numeric: true,
+      cell: (row) =>
+        row.status === "scheduled" && (
+          <Button variant="outline" size="sm" onClick={() => setCancelling(row)}>
+            Cancel<span className="sr-only"> {row.title}</span>
+          </Button>
         ),
     },
   ];
@@ -131,6 +149,20 @@ function AnnouncementsPage() {
           )
         }
       />
+      {cancelling && (
+        <ConfirmDialog
+          confirmation={{
+            title: "Cancel this announcement?",
+            text: `"${cancelling.title}" won't be sent to anyone. This can't be undone.`,
+            submitLabel: "Cancel announcement",
+            destructive: true,
+            run: () => cancelAnnouncement(cancelling.id, keyFor(cancelling.id)),
+            done: "The announcement is cancelled.",
+          }}
+          refresh={["announcements"]}
+          onClose={() => setCancelling(undefined)}
+        />
+      )}
       {writing && <NewAnnouncementDialog onClose={() => setWriting(false)} />}
     </Page>
   );

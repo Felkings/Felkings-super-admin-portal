@@ -66,6 +66,10 @@ test("an announcement goes to chosen companies, now or later", async ({ page }) 
   const row = page.getByRole("row", { name: /Road closed/ });
   await expect(row).toContainText("Scheduled");
   await expect(row).toContainText("Intercity STC");
+  await row.getByRole("button", { name: "Cancel Road closed" }).click();
+  await dialog(page).getByRole("button", { name: "Cancel announcement" }).click();
+  await expect(row).toContainText("Cancelled");
+  await expect(row.getByRole("button")).toHaveCount(0);
 });
 
 test("the activity log is filtered and downloaded", async ({ page }) => {

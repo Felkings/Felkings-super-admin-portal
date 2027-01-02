@@ -34,6 +34,8 @@ const trip = z.object({
     .nullish(),
   startedAt: time.nullish(),
   endedAt: time.nullish(),
+  /** Nobody started it, so the server closed it. It may not have run. */
+  autoClosed: z.boolean().nullish(),
   position: z.object({ latitude: z.number(), longitude: z.number(), updatedAt: time }).nullish(),
 });
 export type Trip = z.infer<typeof trip>;

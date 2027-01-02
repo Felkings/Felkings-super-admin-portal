@@ -48,7 +48,7 @@ export async function updateStaff(userId: string, body: StaffChange) {
     method: "PATCH",
     body,
   });
-  // On 1 January 2027 the server still ignored `role`; the backend is adding it.
+  // An earlier server ignored `role`.
   if (body.role && saved.role !== body.role) throw notSaved("the new role");
   return saved;
 }
